@@ -1,0 +1,59 @@
+package com.dryaqeen.app
+
+import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.dryaqeen.app.core.database.AcademicYearEntity
+import com.dryaqeen.app.core.database.DictionaryDao
+import com.dryaqeen.app.core.database.LibraryDao
+import com.dryaqeen.app.data.local.InitialSeedData
+import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Application entry point configuring Hilt DI, WorkManager worker factory,
+ * and idempotent first-launch seeding of default medical subjects and offline dictionary.
+ */
+@HiltAndroidApp
+class DrYaqeenApp : Application(), Configuration.Provider {
+
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var libraryDao: LibraryDao
+    @Inject lateinit var dictionaryDao: DictionaryDao
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        appScope.launch {
+            seedDefaultsIfEmpty()
+        }
+    }
+
+    private suspend fun seedDefaultsIfEmpty() {
+        if (libraryDao.countYears() == 0) {
+            val yearId = libraryDao.insertYear(
+                AcademicYearEntity(
+                    name = "السنة الدراسية الحالية",
+                    semester = "الفصل الدراسي الأول",
+                    sortOrder = 1,
+                ),
+            )
+            InitialSeedData.defaultSubjects(yearId).forEach { subject ->
+                libraryDao.insertSubject(subject)
+            }
+        }
+        if (dictionaryDao.count() == 0) {
+            dictionaryDao.upsertAll(InitialSeedData.initialDictionary())
+        }
+    }
+}

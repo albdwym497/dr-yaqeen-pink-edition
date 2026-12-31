@@ -1,0 +1,11 @@
+<resources>
+    <color name="dusty_rose">#FFD96B98</color>
+    <color name="deep_rose">#FFC84F82</color>
+    <color name="soft_pink">#FFEFA6C2</color>
+    <color name="blush_white">#FFFFF5F8</color>
+    <color name="light_pink">#FFFCE8F0</color>
+    <color name="pale_rose">#FFF2D0DE</color>
+    <color name="dark_plum">#FF49313D</color>
+    <color name="rose_gold">#FFD9A1AE</color>
+    <color name="dark_pink_bg">#FF251820</color>
+</resources>
