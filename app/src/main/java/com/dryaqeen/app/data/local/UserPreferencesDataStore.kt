@@ -39,6 +39,7 @@ class UserPreferencesDataStore @Inject constructor(
         val NIGHT_INTENSITY = floatPreferencesKey("night_intensity")
         val NIGHT_PRESET = stringPreferencesKey("night_preset")
         val INPUT_POLICY = stringPreferencesKey("input_policy")
+        val INK_RENDER_MODE = stringPreferencesKey("ink_render_mode")
         val SHAPE_SNAP = booleanPreferencesKey("shape_snap")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_FALLBACK_MODEL = stringPreferencesKey("ai_fallback_model")
@@ -75,6 +76,11 @@ class UserPreferencesDataStore @Inject constructor(
                 .getOrDefault(NightModePreset.ORIGINAL),
             inputPolicy = runCatching { InputPolicy.valueOf(p[Keys.INPUT_POLICY] ?: "STYLUS_DRAW_FINGER_PAN") }
                 .getOrDefault(InputPolicy.STYLUS_DRAW_FINGER_PAN),
+            inkRenderMode = runCatching {
+                com.dryaqeen.app.domain.model.InkRenderMode.valueOf(
+                    p[Keys.INK_RENDER_MODE] ?: com.dryaqeen.app.domain.model.InkRenderMode.CANVAS_STABLE.name,
+                )
+            }.getOrDefault(com.dryaqeen.app.domain.model.InkRenderMode.CANVAS_STABLE),
             shapeSnapEnabled = p[Keys.SHAPE_SNAP] ?: true,
             aiModel = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(p[Keys.AI_MODEL]),
             aiFallbackModel = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(p[Keys.AI_FALLBACK_MODEL]),
@@ -142,6 +148,7 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.NIGHT_INTENSITY] = settings.nightModeIntensity
             p[Keys.NIGHT_PRESET] = settings.nightModePreset.name
             p[Keys.INPUT_POLICY] = settings.inputPolicy.name
+            p[Keys.INK_RENDER_MODE] = settings.inkRenderMode.name
             p[Keys.SHAPE_SNAP] = settings.shapeSnapEnabled
             p[Keys.AI_MODEL] = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(settings.aiModel)
             p[Keys.AI_FALLBACK_MODEL] = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(settings.aiFallbackModel)

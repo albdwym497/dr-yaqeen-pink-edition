@@ -103,11 +103,23 @@ enum class DisplayMode(val labelAr: String) {
     TABLET("وضع التابلت"),
 }
 
+enum class InkRenderMode(val labelAr: String, val descriptionAr: String) {
+    CANVAS_STABLE(
+        "Canvas المستقر (الافتراضي للتابلت)",
+        "يرسم الخط الجاري عبر View وCanvasStrokeRenderer مع requestUnbufferedDispatch وبدون SurfaceView لمنع تشوه الشاشة والخطوط الملونة أثناء الكتابة والتكبير.",
+    ),
+    LOW_LATENCY_FRONT_BUFFER(
+        "الوضع المنخفض الكمون",
+        "يفعّل InProgressStrokes عند ثبات الصفحة فقط (يتحول تلقائياً لـ Canvas المستقر عند التكبير أو التدوير أو داخل الهامش الجانبي).",
+    ),
+}
+
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val nightModeIntensity: Float = 0.85f,
     val nightModePreset: NightModePreset = NightModePreset.ORIGINAL,
     val inputPolicy: InputPolicy = InputPolicy.STYLUS_DRAW_FINGER_PAN,
+    val inkRenderMode: InkRenderMode = InkRenderMode.CANVAS_STABLE,
     val shapeSnapEnabled: Boolean = true,
     val aiModel: String = com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_PRIMARY_MODEL,
     val aiFallbackModel: String = com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_FALLBACK_MODEL,

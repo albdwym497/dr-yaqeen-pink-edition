@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.brush.Brush
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
@@ -42,23 +43,24 @@ import androidx.ink.strokes.Stroke
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dryaqeen.app.core.ink.AppTextureBitmapStore
 import com.dryaqeen.app.core.ink.BrushFactory
+import com.dryaqeen.app.core.ink.StylusTouchPolicy
+import com.dryaqeen.app.domain.model.InkRenderMode
 import com.dryaqeen.app.domain.model.InputPolicy
 import com.dryaqeen.app.domain.model.StylusTool
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Flicker-free AndroidX Ink 1.0.0 drawing surface.
+ * Flicker-free AndroidX Ink 1.0.0 drawing surface designed for tablet stability.
  *
- * Implements the official two-phase Wet Ink / Dry Ink pipeline:
+ * Implements the two-phase Wet Ink / Dry Ink pipeline:
  * - Dry ink: Compose [Canvas] rendering immutable [Stroke] objects via [CanvasStrokeRenderer.draw],
  *   wrapping highlighter strokes in [BlendMode.Multiply] inside `withSaveLayer`.
- * - Wet ink: [InProgressStrokes] composable with a synchronous `pendingStrokes` Compose Snapshot
- *   handoff buffer so completed strokes appear on the dry Canvas in the exact same UI run loop.
- *
- * Supports Stylus-only vs Finger drawing policies, Stroke/Segment Eraser, temporary Laser beam,
- * Lasso / Point-to-Explain region selection, and Pointer tap-to-seek audio timestamps.
+ * - Wet ink (DEFAULT — [InkRenderMode.CANVAS_STABLE]): Regular Android [StableCanvasInkView]
+ *   rendering [androidx.ink.strokes.InProgressStroke] via [CanvasStrokeRenderer] with
+ *   `requestUnbufferedDispatch` — ZERO SurfaceView, ZERO GLFrontBufferedRenderer!
+ * - Optional low-latency mode ([InkRenderMode.LOW_LATENCY_FRONT_BUFFER]): enabled ONLY when the
+ *   user explicitly opts in AND `isTransformedOrScrollable == false`, preventing any SurfaceView
+ *   from ever overlapping a Compose `graphicsLayer` zoom/pan/rotation or scroll container.
  */
 @Composable
 fun InkDrawingSurface(
@@ -78,6 +80,8 @@ fun InkDrawingSurface(
     onPointerTapStroke: (Offset) -> Unit,
     onLaserPoints: (List<Offset>) -> Unit,
     onCanvasSizeChanged: (IntSize) -> Unit = {},
+    inkRenderMode: InkRenderMode = InkRenderMode.CANVAS_STABLE,
+    isTransformedOrScrollable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val cacheGen by textureStore.generation.collectAsStateWithLifecycle()
@@ -104,12 +108,11 @@ fun InkDrawingSurface(
 
     val identityMatrix = remember { Matrix() }
     val multiplyPaint = remember { Paint().apply { blendMode = BlendMode.Multiply } }
-    val srcOverPaint = remember { Paint().apply { blendMode = BlendMode.SrcOver } }
 
-    var lassoPoints = remember { mutableStateListOf<Offset>() }
-    var activePointerId by remember { mutableStateOf<Int?>(null) }
+    val lassoPoints = remember { mutableStateListOf<Offset>() }
 
     val latestOnFinished by rememberUpdatedState(onStrokesFinished)
+    val latestOnGetNextBrush by rememberUpdatedState(onGetNextBrush)
     val latestOnEraseStart by rememberUpdatedState(onEraseStart)
     val latestOnErase by rememberUpdatedState(onErase)
     val latestOnEraseEnd by rememberUpdatedState(onEraseEnd)
@@ -125,6 +128,11 @@ fun InkDrawingSurface(
         StylusTool.HIGHLIGHTER,
         StylusTool.PENCIL,
     ) && inputPolicy != InputPolicy.PAN_ONLY
+
+    val useFrontBuffer = StylusTouchPolicy.shouldUseFrontBuffer(
+        renderMode = inkRenderMode,
+        isTransformedOrScrollable = isTransformedOrScrollable,
+    )
 
     Box(
         modifier = modifier
@@ -298,45 +306,47 @@ fun InkDrawingSurface(
             }
 
             canInk -> {
-                // Wet Ink real-time surface. When policy is STYLUS_DRAW_FINGER_PAN, we check
-                // pointer type on an overlay gate only if finger is used; otherwise pass through to Ink.
-                key(cacheGen) {
-                    InProgressStrokes(
-                        defaultBrush = currentBrush,
-                        nextBrush = onGetNextBrush,
-                        textureBitmapStore = textureStore,
-                        onStrokesFinished = { newStrokes ->
-                            if (newStrokes.isNotEmpty()) {
-                                pendingStrokes = pendingStrokes + newStrokes
-                                latestOnFinished(newStrokes)
-                            }
-                        },
-                    )
-                }
-
-                // Palm rejection note: When user chooses Stylus-only drawing, let parent detect
-                // multi-touch pan/zoom smoothly; Ink handles TOOL_TYPE_STYLUS natively with low latency.
-                if (latestInputPolicy == InputPolicy.STYLUS_DRAW_FINGER_PAN) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(latestInputPolicy) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val allTouchOnly = event.changes.all {
-                                            it.type == PointerType.Touch
-                                        }
-                                        // Consume isolated palm-sized touch contacts when palm rejection active
-                                        if (allTouchOnly && event.changes.size == 1) {
-                                            val ch = event.changes.first()
-                                            if (ch.pressure < 0.0f) {
-                                                ch.consume()
-                                            }
-                                        }
-                                    }
+                if (useFrontBuffer) {
+                    // Optional user-selected low-latency front-buffered SurfaceView mode.
+                    // Guarded by StylusTouchPolicy.shouldUseFrontBuffer so it is NEVER mounted
+                    // over zoomed/panned/rotated graphicsLayer or scrollable containers.
+                    key(cacheGen) {
+                        InProgressStrokes(
+                            defaultBrush = currentBrush,
+                            nextBrush = latestOnGetNextBrush,
+                            textureBitmapStore = textureStore,
+                            onStrokesFinished = { newStrokes ->
+                                if (newStrokes.isNotEmpty()) {
+                                    pendingStrokes = pendingStrokes + newStrokes
+                                    latestOnFinished(newStrokes)
                                 }
                             },
+                        )
+                    }
+                } else {
+                    // DEFAULT (Tablet-safe): Regular Android View + CanvasStrokeRenderer +
+                    // InProgressStroke + requestUnbufferedDispatch. ZERO SurfaceView!
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            StableCanvasInkView(ctx, renderer).apply {
+                                this.inputPolicy = latestInputPolicy
+                                this.onGetNextBrush = { latestOnGetNextBrush() }
+                                this.onStrokeFinished = { completed ->
+                                    pendingStrokes = pendingStrokes + completed
+                                    latestOnFinished(listOf(completed))
+                                }
+                            }
+                        },
+                        update = { view ->
+                            view.updateRenderer(renderer)
+                            view.inputPolicy = latestInputPolicy
+                            view.onGetNextBrush = { latestOnGetNextBrush() }
+                            view.onStrokeFinished = { completed ->
+                                pendingStrokes = pendingStrokes + completed
+                                latestOnFinished(listOf(completed))
+                            }
+                        },
                     )
                 }
             }

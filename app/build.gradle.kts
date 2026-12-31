@@ -38,8 +38,8 @@ android {
         applicationId = "com.dryaqeen.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "3.2.0 Gemini 3.5 Fix"
+        versionCode = 8
+        versionName = "3.2.1 Tablet Ink Fix"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -651,6 +651,8 @@ private fun SubjectNoteEditorDialog(
                             onPointExplainTap = {},
                             onPointerTapStroke = {},
                             onLaserPoints = {},
+                            inkRenderMode = com.dryaqeen.app.domain.model.InkRenderMode.CANVAS_STABLE,
+                            isTransformedOrScrollable = true,
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (inkStrokes.isNotEmpty()) {

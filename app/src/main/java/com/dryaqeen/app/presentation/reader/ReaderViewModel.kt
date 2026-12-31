@@ -120,6 +120,7 @@ data class ReaderUiState(
     val activeTool: StylusTool = StylusTool.PEN,
     val eraserMode: EraserMode = EraserMode.STROKE,
     val inputPolicy: InputPolicy = InputPolicy.STYLUS_DRAW_FINGER_PAN,
+    val inkRenderMode: com.dryaqeen.app.domain.model.InkRenderMode = com.dryaqeen.app.domain.model.InkRenderMode.CANVAS_STABLE,
     val brushColor: Color = Color(0xFF49313D),
     val brushSize: Float = 4.5f,
     val brushOpacity: Float = 1f,
@@ -206,6 +207,7 @@ class ReaderViewModel @Inject constructor(
                     nightModePreset = settings.nightModePreset,
                     nightIntensity = settings.nightModeIntensity,
                     inputPolicy = settings.inputPolicy,
+                    inkRenderMode = settings.inkRenderMode,
                     shapeSnapEnabled = settings.shapeSnapEnabled,
                     brushColor = Color(settings.defaultBrushColor),
                     brushSize = settings.defaultBrushSize,
@@ -215,6 +217,16 @@ class ReaderViewModel @Inject constructor(
             }
             rebuildBrush()
             loadDocument()
+        }
+        viewModelScope.launch {
+            settingsRepo.userSettings.collect { s ->
+                _uiState.update {
+                    it.copy(
+                        inkRenderMode = s.inkRenderMode,
+                        shapeSnapEnabled = s.shapeSnapEnabled,
+                    )
+                }
+            }
         }
         viewModelScope.launch {
             libraryRepo.observeDocuments().collect { docs ->

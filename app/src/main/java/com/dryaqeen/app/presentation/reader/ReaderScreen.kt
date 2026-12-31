@@ -648,14 +648,12 @@ fun ReaderScreen(
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
                             .pointerInput(state.inputPolicy, state.activeTool) {
-                                if (state.inputPolicy == InputPolicy.PAN_ONLY || state.activeTool == StylusTool.POINTER) {
-                                    detectTransformGestures { _, pan, zoom, _ ->
-                                        zoomScale = (zoomScale * zoom).coerceIn(1f, 3.5f)
-                                        if (zoomScale > 1.02f) {
-                                            panOffset += pan
-                                        } else {
-                                            panOffset = Offset.Zero
-                                        }
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    zoomScale = (zoomScale * zoom).coerceIn(1f, 3.5f)
+                                    if (zoomScale > 1.02f) {
+                                        panOffset += pan
+                                    } else {
+                                        panOffset = Offset.Zero
                                     }
                                 }
                             },
@@ -698,8 +696,21 @@ fun ReaderScreen(
                                 }
                             }
                         } else {
-                            Box(
-                                modifier = Modifier
+                            val isPageTransformed = com.dryaqeen.app.core.ink.StylusTouchPolicy.isPageTransformed(
+                                zoomScale = zoomScale,
+                                panX = panOffset.x,
+                                panY = panOffset.y,
+                                rotationDeg = state.pageRotationDeg,
+                            )
+                            val allowFrontBufferHere = com.dryaqeen.app.core.ink.StylusTouchPolicy.shouldUseFrontBuffer(
+                                renderMode = state.inkRenderMode,
+                                isTransformedOrScrollable = isPageTransformed,
+                            )
+                            val pageModifier = if (allowFrontBufferHere) {
+                                // Strictly NO graphicsLayer attached while optional front-buffer mode is active at 1x!
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
                                     .fillMaxSize()
                                     .graphicsLayer(
                                         scaleX = zoomScale,
@@ -707,8 +718,9 @@ fun ReaderScreen(
                                         translationX = panOffset.x,
                                         translationY = panOffset.y,
                                         rotationZ = state.pageRotationDeg,
-                                    ),
-                            ) {
+                                    )
+                            }
+                            Box(modifier = pageModifier) {
                                 if (bmp != null) {
                                     Image(
                                         bitmap = bmp.asImageBitmap(),
@@ -736,7 +748,7 @@ fun ReaderScreen(
                                     )
                                 }
 
-                                // AndroidX Ink 1.0.0 Surface
+                                // AndroidX Ink 1.0.0 Surface (defaults to StableCanvasInkView — zero SurfaceView!)
                                 InkDrawingSurface(
                                     strokes = state.strokes,
                                     textureStore = viewModel.textureStore,
@@ -754,6 +766,8 @@ fun ReaderScreen(
                                     onPointerTapStroke = { off -> viewModel.onPointerTap(off) },
                                     onLaserPoints = { pts -> viewModel.onLaserUpdate(pts) },
                                     onCanvasSizeChanged = { sz -> viewModel.updateCanvasSize(sz) },
+                                    inkRenderMode = state.inkRenderMode,
+                                    isTransformedOrScrollable = isPageTransformed,
                                 )
                             }
                         }
@@ -1338,6 +1352,8 @@ private fun SideMarginPane(
                     onPointExplainTap = {},
                     onPointerTapStroke = {},
                     onLaserPoints = {},
+                    inkRenderMode = com.dryaqeen.app.domain.model.InkRenderMode.CANVAS_STABLE,
+                    isTransformedOrScrollable = true,
                 )
             }
         }
