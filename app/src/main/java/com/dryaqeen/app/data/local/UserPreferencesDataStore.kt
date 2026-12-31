@@ -6,11 +6,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dryaqeen.app.domain.model.AiConnectionMode
+import com.dryaqeen.app.domain.model.DisplayMode
 import com.dryaqeen.app.domain.model.InputPolicy
+import com.dryaqeen.app.domain.model.MotionQuality
 import com.dryaqeen.app.domain.model.NightModePreset
 import com.dryaqeen.app.domain.model.ThemeMode
 import com.dryaqeen.app.domain.model.UserSettings
@@ -46,8 +49,12 @@ class UserPreferencesDataStore @Inject constructor(
         val WELCOME_ENABLED = booleanPreferencesKey("welcome_enabled")
         val ADHKAR_REMINDERS = booleanPreferencesKey("adhkar_reminders")
         val STUDY_REMINDERS = booleanPreferencesKey("study_reminders")
-        val POMODORO_FOCUS = androidx.datastore.preferences.core.intPreferencesKey("pomodoro_focus")
-        val POMODORO_BREAK = androidx.datastore.preferences.core.intPreferencesKey("pomodoro_break")
+        val POMODORO_FOCUS = intPreferencesKey("pomodoro_focus")
+        val POMODORO_BREAK = intPreferencesKey("pomodoro_break")
+        val MOTION_QUALITY = stringPreferencesKey("motion_quality")
+        val DISPLAY_MODE = stringPreferencesKey("display_mode")
+        val AUTO_SYNC = booleanPreferencesKey("auto_sync")
+        val WIFI_ONLY_SYNC = booleanPreferencesKey("wifi_only_sync")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { p ->
@@ -71,6 +78,12 @@ class UserPreferencesDataStore @Inject constructor(
             studyRemindersEnabled = p[Keys.STUDY_REMINDERS] ?: false,
             pomodoroFocusMinutes = (p[Keys.POMODORO_FOCUS] ?: 25).coerceIn(5, 120),
             pomodoroBreakMinutes = (p[Keys.POMODORO_BREAK] ?: 5).coerceIn(1, 45),
+            motionQuality = runCatching { MotionQuality.valueOf(p[Keys.MOTION_QUALITY] ?: "FULL_3D") }
+                .getOrDefault(MotionQuality.FULL_3D),
+            displayMode = runCatching { DisplayMode.valueOf(p[Keys.DISPLAY_MODE] ?: "AUTO") }
+                .getOrDefault(DisplayMode.AUTO),
+            autoSyncEnabled = p[Keys.AUTO_SYNC] ?: true,
+            wifiOnlySync = p[Keys.WIFI_ONLY_SYNC] ?: true,
         )
     }
 
@@ -92,6 +105,10 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.STUDY_REMINDERS] = settings.studyRemindersEnabled
             p[Keys.POMODORO_FOCUS] = settings.pomodoroFocusMinutes.coerceIn(5, 120)
             p[Keys.POMODORO_BREAK] = settings.pomodoroBreakMinutes.coerceIn(1, 45)
+            p[Keys.MOTION_QUALITY] = settings.motionQuality.name
+            p[Keys.DISPLAY_MODE] = settings.displayMode.name
+            p[Keys.AUTO_SYNC] = settings.autoSyncEnabled
+            p[Keys.WIFI_ONLY_SYNC] = settings.wifiOnlySync
         }
     }
 }

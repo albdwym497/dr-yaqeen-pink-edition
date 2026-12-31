@@ -132,6 +132,10 @@ data class ReaderUiState(
     val activeExplanation: AiExplanation? = null,
     val statusMessage: String? = null,
     val lectureStatus: LectureStatus = LectureStatus.NOT_STARTED,
+    val pageRotationDeg: Float = 0f,
+    val fitWidthMode: Boolean = false,
+    val displayMode: com.dryaqeen.app.domain.model.DisplayMode = com.dryaqeen.app.domain.model.DisplayMode.AUTO,
+    val clipboardAnnotation: AnnotationItem? = null,
 )
 
 @HiltViewModel
@@ -188,6 +192,7 @@ class ReaderViewModel @Inject constructor(
                     shapeSnapEnabled = settings.shapeSnapEnabled,
                     brushColor = Color(settings.defaultBrushColor),
                     brushSize = settings.defaultBrushSize,
+                    displayMode = settings.displayMode,
                 )
             }
             rebuildBrush()
@@ -976,6 +981,145 @@ class ReaderViewModel @Inject constructor(
                 _uiState.update { it.copy(statusMessage = "تم تصدير الصفحة والهامش إلى: $path") }
             }.onFailure {
                 _uiState.update { it.copy(statusMessage = "تعذر تصدير الصفحة.") }
+            }
+        }
+    }
+
+    /**
+     * Exports a real Annotated PDF (.pdf) containing the rendered lecture page, AndroidX Ink
+     * vector strokes, side margin, and text/explanation overlays using Android's PdfDocument.
+     * The original imported document is NEVER modified or overwritten.
+     */
+    fun exportAnnotatedPdf() {
+        val st = _uiState.value
+        val doc = st.document ?: return
+        val base = st.currentPageBitmap ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val marginPx = if (st.sideMargin.isExpanded) (base.width * 0.42f).toInt() else 0
+                val pageW = base.width + marginPx
+                val pageH = base.height
+                val pdfDoc = android.graphics.pdf.PdfDocument()
+                try {
+                    val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
+                    val pdfPage = pdfDoc.startPage(pageInfo)
+                    val canvas = pdfPage.canvas
+                    canvas.drawColor(AndroidColor.WHITE)
+                    canvas.drawBitmap(base, 0f, 0f, null)
+
+                    val renderer = CanvasStrokeRenderer.create(textureStore)
+                    val identity = AndroidMatrix()
+                    st.strokes.forEach { stroke ->
+                        canvas.save()
+                        renderer.draw(canvas, stroke, identity)
+                        canvas.restore()
+                    }
+                    if (marginPx > 0) {
+                        canvas.save()
+                        canvas.translate(base.width.toFloat(), 0f)
+                        st.marginStrokes.forEach { stroke ->
+                            canvas.save()
+                            renderer.draw(canvas, stroke, identity)
+                            canvas.restore()
+                        }
+                        canvas.restore()
+                    }
+
+                    // Draw text box and explanation overlays onto exported PDF
+                    val boxPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = AndroidColor.parseColor("#FCE8F0")
+                        style = android.graphics.Paint.Style.FILL
+                    }
+                    val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = AndroidColor.parseColor("#49313D")
+                        textSize = (pageW * 0.018f).coerceIn(16f, 28f)
+                    }
+                    st.annotations.forEach { ann ->
+                        val startX = if (ann.isSideMargin && marginPx > 0) base.width + ann.xFraction * marginPx else ann.xFraction * base.width
+                        val startY = ann.yFraction * pageH
+                        val boxW = (if (ann.isSideMargin && marginPx > 0) ann.widthFraction * marginPx else ann.widthFraction * base.width).coerceAtLeast(120f)
+                        val boxH = (ann.heightFraction * pageH).coerceAtLeast(56f)
+                        canvas.drawRoundRect(startX, startY, startX + boxW, startY + boxH, 12f, 12f, boxPaint)
+                        val snippet = ann.content.take(180)
+                        canvas.drawText(snippet.take(48), startX + 12f, startY + textPaint.textSize + 10f, textPaint)
+                    }
+                    pdfDoc.finishPage(pdfPage)
+
+                    val outFile = storage.newExportFile("${doc.title}_annotated_p${st.currentPageIndex + 1}", "pdf")
+                    FileOutputStream(outFile).use { pdfDoc.writeTo(it) }
+                    outFile.absolutePath
+                } finally {
+                    pdfDoc.close()
+                }
+            }.onSuccess { path ->
+                _uiState.update { it.copy(statusMessage = "تم تصدير ملف PDF مشروح (الأصلي محفوظ دون تعديل):\n$path") }
+            }.onFailure {
+                _uiState.update { it.copy(statusMessage = "تعذر تصدير ملف PDF المشروح.") }
+            }
+        }
+    }
+
+    fun rotatePage() {
+        _uiState.update { it.copy(pageRotationDeg = (it.pageRotationDeg + 90f) % 360f) }
+    }
+
+    fun toggleFitWidth() {
+        _uiState.update { it.copy(fitWidthMode = !it.fitWidthMode) }
+    }
+
+    fun setDisplayMode(mode: com.dryaqeen.app.domain.model.DisplayMode) {
+        _uiState.update { it.copy(displayMode = mode) }
+        viewModelScope.launch {
+            val current = settingsRepo.userSettings.first()
+            settingsRepo.updateSettings(current.copy(displayMode = mode))
+        }
+    }
+
+    fun insertTextBox(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val page = _uiState.value.pages.getOrNull(_uiState.value.currentPageIndex) ?: return
+        viewModelScope.launch {
+            val item = AnnotationItem(
+                pageId = page.id,
+                type = "textbox",
+                content = clean,
+                xFraction = 0.12f,
+                yFraction = 0.18f,
+                widthFraction = 0.42f,
+                heightFraction = 0.14f,
+                isSideMargin = false,
+            )
+            val id = readerRepo.saveAnnotation(item)
+            _uiState.update {
+                it.copy(
+                    annotations = it.annotations + item.copy(id = id),
+                    statusMessage = "تمت إضافة مربع نص فوق الصفحة.",
+                )
+            }
+        }
+    }
+
+    fun copyAnnotation(item: AnnotationItem) {
+        _uiState.update { it.copy(clipboardAnnotation = item, statusMessage = "تم نسخ العنصر.") }
+    }
+
+    fun pasteAnnotation() {
+        val clip = _uiState.value.clipboardAnnotation ?: return
+        val page = _uiState.value.pages.getOrNull(_uiState.value.currentPageIndex) ?: return
+        viewModelScope.launch {
+            val copy = clip.copy(
+                id = 0,
+                pageId = page.id,
+                xFraction = (clip.xFraction + 0.04f).coerceAtMost(0.75f),
+                yFraction = (clip.yFraction + 0.04f).coerceAtMost(0.8f),
+            )
+            val id = readerRepo.saveAnnotation(copy)
+            _uiState.update {
+                it.copy(
+                    annotations = it.annotations + copy.copy(id = id),
+                    statusMessage = "تم لصق العنصر على الصفحة.",
+                )
             }
         }
     }

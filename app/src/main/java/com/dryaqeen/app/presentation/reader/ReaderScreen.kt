@@ -149,6 +149,10 @@ fun ReaderScreen(
     var showAudioBar by remember { mutableStateOf(false) }
     var showBrushSettings by remember { mutableStateOf(false) }
     var showSplitPicker by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showThumbnails by remember { mutableStateOf(false) }
+    var fullScreen by remember { mutableStateOf(false) }
+    var showTextBoxDialog by remember { mutableStateOf(false) }
     var toolbarExpanded by remember { mutableStateOf(true) }
     var toolbarOffsetX by remember { mutableFloatStateOf(0f) }
     var toolbarOffsetY by remember { mutableFloatStateOf(0f) }
@@ -228,10 +232,10 @@ fun ReaderScreen(
                         onClick = { viewModel.goToPage(state.currentPageIndex + 1) },
                     ) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "التالية") }
 
-                    // Reading View Mode Menu
+                    // Reading View & Dual-Device Mode Menu
                     Box {
                         IconButton(onClick = { showViewMenu = true }) {
-                            Icon(Icons.Rounded.ViewStream, contentDescription = "أوضاع العرض")
+                            Icon(Icons.Rounded.ViewStream, contentDescription = "أوضاع العرض والتحرير")
                         }
                         DropdownMenu(expanded = showViewMenu, onDismissRequest = { showViewMenu = false }) {
                             ReadingViewMode.entries.forEach { mode ->
@@ -244,6 +248,73 @@ fun ReaderScreen(
                                         } else {
                                             viewModel.setViewMode(mode)
                                         }
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("تكبير (+)") },
+                                onClick = { zoomScale = (zoomScale + 0.35f).coerceIn(1f, 3.5f) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("تصغير (-)") },
+                                onClick = {
+                                    zoomScale = (zoomScale - 0.35f).coerceIn(1f, 3.5f)
+                                    if (zoomScale <= 1.02f) panOffset = Offset.Zero
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (state.fitWidthMode) "ملاءمة الصفحة" else "ملاءمة العرض") },
+                                onClick = {
+                                    zoomScale = if (!state.fitWidthMode) 1.25f else 1f
+                                    panOffset = Offset.Zero
+                                    viewModel.toggleFitWidth()
+                                    showViewMenu = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("تدوير الصفحة 90° (${state.pageRotationDeg.toInt()}°)") },
+                                onClick = { viewModel.rotatePage() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (showThumbnails) "إخفاء شريط الصفحات" else "عرض مصغرات الصفحات") },
+                                onClick = {
+                                    showThumbnails = !showThumbnails
+                                    showViewMenu = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (fullScreen) "إنهاء ملء الشاشة" else "ملء الشاشة") },
+                                onClick = {
+                                    fullScreen = !fullScreen
+                                    showViewMenu = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("إدراج مربع نص") },
+                                onClick = {
+                                    showViewMenu = false
+                                    showTextBoxDialog = true
+                                },
+                            )
+                            if (state.clipboardAnnotation != null) {
+                                DropdownMenuItem(
+                                    text = { Text("لصق العنصر المنسوخ") },
+                                    onClick = {
+                                        viewModel.pasteAnnotation()
+                                        showViewMenu = false
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).width(240.dp)) {
+                                Text("وضع الجهاز (دون إغلاق المحاضرة)", style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.height(6.dp))
+                                com.dryaqeen.app.presentation.components.DeviceModeSelector(
+                                    selectedMode = state.displayMode,
+                                    onSelect = {
+                                        viewModel.setDisplayMode(it)
+                                        showViewMenu = false
                                     },
                                 )
                             }
@@ -316,9 +387,64 @@ fun ReaderScreen(
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = "شرح بالذكاء الاصطناعي", tint = MaterialTheme.colorScheme.primary)
                     }
 
-                    // Export PNG
-                    IconButton(onClick = { viewModel.exportCurrentPageWithMargin() }) {
-                        Icon(Icons.Rounded.FileDownload, contentDescription = "تصدير الصفحة والهامش")
+                    // Export Menu (PNG or real Annotated PDF — original untouched)
+                    Box {
+                        IconButton(onClick = { showExportMenu = true }) {
+                            Icon(Icons.Rounded.FileDownload, contentDescription = "تصدير")
+                        }
+                        DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("تصدير PDF مشروح (Annotated PDF)") },
+                                onClick = {
+                                    showExportMenu = false
+                                    viewModel.exportAnnotatedPdf()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("تصدير صورة PNG مع الهامش") },
+                                onClick = {
+                                    showExportMenu = false
+                                    viewModel.exportCurrentPageWithMargin()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Page Thumbnails Navigation Strip
+            AnimatedVisibility(visible = showThumbnails && state.pages.isNotEmpty() && !fullScreen) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.pages.forEachIndexed { idx, _ ->
+                            val active = idx == state.currentPageIndex
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .size(width = 48.dp, height = 56.dp)
+                                    .border(
+                                        width = if (active) 2.dp else 1.dp,
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .clickable { viewModel.goToPage(idx) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -498,6 +624,7 @@ fun ReaderScreen(
                                         scaleY = zoomScale,
                                         translationX = panOffset.x,
                                         translationY = panOffset.y,
+                                        rotationZ = state.pageRotationDeg,
                                     ),
                             ) {
                                 if (bmp != null) {
@@ -505,7 +632,7 @@ fun ReaderScreen(
                                         bitmap = bmp.asImageBitmap(),
                                         contentDescription = "صفحة المحاضرة",
                                         modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Fit,
+                                        contentScale = if (state.fitWidthMode) ContentScale.FillWidth else ContentScale.Fit,
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -891,6 +1018,32 @@ fun ReaderScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { showSplitPicker = false }) { Text("إغلاق") }
+                },
+            )
+        }
+
+        if (showTextBoxDialog) {
+            var boxText by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showTextBoxDialog = false },
+                title = { Text("إدراج مربع نص فوق الصفحة") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = boxText,
+                        onValueChange = { boxText = it },
+                        label = { Text("اكتبي الملاحظة أو التعليق الطبي…") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        viewModel.insertTextBox(boxText)
+                        showTextBoxDialog = false
+                    }) { Text("إدراج") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTextBoxDialog = false }) { Text("إلغاء") }
                 },
             )
         }

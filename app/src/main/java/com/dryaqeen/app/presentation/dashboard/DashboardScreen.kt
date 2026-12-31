@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -33,6 +31,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -50,14 +49,10 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -72,7 +67,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -80,11 +74,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dryaqeen.app.R
 import com.dryaqeen.app.domain.model.DhikrCategory
 import com.dryaqeen.app.presentation.components.BidiMedicalText
 import com.dryaqeen.app.presentation.components.DrYaqeenLogo
+import com.dryaqeen.app.presentation.theme.DeepRose
+import com.dryaqeen.app.presentation.theme.DustyRose
+import com.dryaqeen.app.presentation.theme.Floating3DOrb
+import com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile
+import com.dryaqeen.app.presentation.theme.Pink3DBackdrop
+import com.dryaqeen.app.presentation.theme.Pink3DButton
+import com.dryaqeen.app.presentation.theme.Pink3DCard
+import com.dryaqeen.app.presentation.theme.Pink3DProgressBar
+import com.dryaqeen.app.presentation.theme.RoseGold
+import com.dryaqeen.app.presentation.theme.RoseSuccess
+import com.dryaqeen.app.presentation.theme.UltimateBadgePill
+import com.dryaqeen.app.presentation.theme.medical3DDrawableForSubject
 import kotlinx.coroutines.launch
 
+/**
+ * Pink 3D Ultimate Study Command Center.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(
@@ -92,6 +102,8 @@ fun DashboardScreen(
     onOpenSubject: (Long) -> Unit,
     onOpenReader: (Long, Int) -> Unit,
     onOpenPlanner: (Int) -> Unit,
+    onOpenZadYaqeen: () -> Unit,
+    onOpenCloudSync: () -> Unit,
     onOpenSummaries: () -> Unit,
     onOpenFlashcards: () -> Unit,
     onOpenMcq: () -> Unit,
@@ -109,33 +121,33 @@ fun DashboardScreen(
     val adhkarPool = if (state.showFavoriteAdhkarOnly) state.adhkar.filter { it.isFavorite } else state.adhkar
     val activeDhikr = adhkarPool.getOrNull(state.activeDhikrIndex.coerceIn(0, (adhkarPool.size - 1).coerceAtLeast(0)))
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Pink3DBackdrop {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Personalized Welcome Experience
+            // 1. Hero 3D Welcome Command Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                Pink3DCard(glassmorphic = true, elevationDp = 12.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             DrYaqeenLogo()
-                            if (state.welcomeMessagesEnabled) {
-                                IconButton(onClick = { viewModel.nextGreeting() }) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "رسالة أخرى", tint = MaterialTheme.colorScheme.primary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Medical3DIllustrationTile(
+                                    drawableRes = R.drawable.med3d_stethoscope,
+                                    contentDescription = "سماعة د. يقين",
+                                    size = 50.dp,
+                                    animateFloat = true,
+                                )
+                                if (state.welcomeMessagesEnabled) {
+                                    IconButton(onClick = { viewModel.nextGreeting() }) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "رسالة أخرى", tint = DeepRose)
+                                    }
                                 }
                             }
                         }
@@ -143,29 +155,26 @@ fun DashboardScreen(
                             Text(
                                 text = state.greetingText,
                                 style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "رسالة ${state.greetingSlot.labelAr} · يمكنكِ تخصيصها أو إيقافها من الإعدادات",
+                                text = "رسالة ${state.greetingSlot.labelAr} · قابلة للتخصيص من الإعدادات",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else {
-                            Text(
-                                text = "بيئتك الطبية المتكاملة جاهزة لدراسة اليوم.",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onOpenLibrary) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pink3DButton(onClick = onOpenLibrary) {
                                 Icon(Icons.Rounded.FolderCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
                                 Text("استيراد محاضرة")
                             }
-                            OutlinedButton(onClick = { onOpenPlanner(0) }) {
+                            Pink3DButton(
+                                onClick = { onOpenPlanner(0) },
+                                containerColor = DustyRose,
+                                lipColor = Color(0xFF9C426B),
+                            ) {
                                 Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
                                 Text("ماذا أدرس اليوم؟")
                             }
                         }
@@ -173,39 +182,34 @@ fun DashboardScreen(
                 }
             }
 
-            // 2. «أكملي من حيث توقفتِ» Resume Studying Banner
+            // 2. «أكملي من حيث توقفتِ» 3D Resume Banner
             state.resumeInfo?.let { info ->
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenReader(info.documentId, (info.pageNumber - 1).coerceAtLeast(0)) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    Pink3DCard(
+                        accentColor = DeepRose,
+                        elevationDp = 10.dp,
+                        onClick = { onOpenReader(info.documentId, (info.pageNumber - 1).coerceAtLeast(0)) },
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Box(
-                                modifier = Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
+                            Floating3DOrb(size = 52.dp, accent = DeepRose, bobAmplitudePx = 4f) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DeepRose, modifier = Modifier.size(28.dp))
                             }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("أكملي من حيث توقفتِ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                UltimateBadgePill("أكملي من حيث توقفتِ")
                                 Text(
                                     text = "أهلين يقين، آخر مرة كنتِ تدرسي ${info.subjectNameEn.ifBlank { info.subjectNameAr }} ووصلتِ للصفحة ${info.pageNumber}. نكمل من هنا؟",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
+                                Pink3DProgressBar(progress = info.pageNumber.toFloat() / info.totalPages.coerceAtLeast(1), height = 8.dp)
                                 BidiMedicalText(
                                     text = "${info.documentTitle} · ص ${info.pageNumber} من ${info.totalPages}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -213,102 +217,58 @@ fun DashboardScreen(
                 }
             }
 
-            // 3. «زاد يومك» — Daily Spiritual Corner (strictly sourced Quran / Sunnah / General Dua)
+            // 3. «زاد يقين» Compact 3D Spiritual Card
             if (state.adhkar.isNotEmpty()) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                    Pink3DCard(glassmorphic = true, accentColor = RoseGold, elevationDp = 7.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("زاد يومك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("زاد يقين", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DeepRose)
                                     activeDhikr?.let { d ->
                                         val badgeColor = when (d.category) {
-                                            DhikrCategory.QURAN -> Color(0xFF4E8572)
-                                            DhikrCategory.SUNNAH -> Color(0xFFC84F82)
+                                            DhikrCategory.QURAN -> RoseSuccess
+                                            DhikrCategory.SUNNAH -> DeepRose
                                             DhikrCategory.DUA -> Color(0xFF7D557C)
                                         }
                                         Surface(color = badgeColor.copy(alpha = 0.14f), shape = RoundedCornerShape(12.dp)) {
-                                            Text(
-                                                d.category.labelAr,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = badgeColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
+                                            Text(d.category.labelAr, style = MaterialTheme.typography.labelSmall, color = badgeColor, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                         }
                                     }
                                 }
-                                TextButton(onClick = { viewModel.toggleShowFavoriteAdhkar() }) {
-                                    Text(if (state.showFavoriteAdhkarOnly) "عرض الكل" else "المفضلة")
-                                }
+                                TextButton(onClick = onOpenZadYaqeen) { Text("كل الأقسام (7)") }
                             }
-
-                            if (activeDhikr == null) {
-                                Text("لا توجد أذكار محفوظة في المفضلة بعد.", style = MaterialTheme.typography.bodyMedium)
-                            } else {
-                                Text(
-                                    text = activeDhikr.arabicText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.15f,
-                                )
-                                Text(
-                                    text = "المصدر: ${activeDhikr.sourceCitation}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = activeDhikr.authenticityNote,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    if (activeDhikr.repeatCount > 1) {
-                                        OutlinedButton(onClick = { viewModel.incrementDhikrCount(activeDhikr) }) {
-                                            Text("العد: ${activeDhikr.completedCountToday}/${activeDhikr.repeatCount}")
+                            activeDhikr?.let { d ->
+                                Text(d.arabicText, style = MaterialTheme.typography.titleMedium, lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.18f)
+                                Text("المصدر: ${d.sourceCitation}", style = MaterialTheme.typography.labelMedium, color = DustyRose)
+                                Text(d.authenticityNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (d.repeatCount > 1) {
+                                        OutlinedButton(onClick = { viewModel.incrementDhikrCount(d) }) {
+                                            Text("العد: ${d.completedCountToday}/${d.repeatCount}")
                                         }
                                     }
-                                    IconButton(onClick = { viewModel.toggleDhikrFavorite(activeDhikr) }) {
-                                        Icon(
-                                            if (activeDhikr.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                            contentDescription = "حفظ بالمفضلة",
-                                            tint = if (activeDhikr.isFavorite) Color(0xFFC84F82) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    IconButton(onClick = { viewModel.toggleDhikrFavorite(d) }) {
+                                        Icon(if (d.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "مفضلة", tint = if (d.isFavorite) DeepRose else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     IconButton(onClick = {
                                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cb.setPrimaryClip(ClipData.newPlainText("زاد يومك", "${activeDhikr.arabicText}\n(${activeDhikr.sourceCitation})"))
+                                        cb.setPrimaryClip(ClipData.newPlainText("زاد يقين", "${d.arabicText}\n(${d.sourceCitation})"))
                                         scope.launch { snackbar.showSnackbar("تم نسخ النص مع مصدره.") }
-                                    }) {
-                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ")
-                                    }
+                                    }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ") }
                                     IconButton(onClick = {
                                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, "${activeDhikr.arabicText}\n— ${activeDhikr.sourceCitation}\n(${activeDhikr.authenticityNote})")
+                                            putExtra(Intent.EXTRA_TEXT, "${d.arabicText}\n— ${d.sourceCitation}")
                                         }
                                         context.startActivity(Intent.createChooser(sendIntent, "مشاركة"))
-                                    }) {
-                                        Icon(Icons.Rounded.Share, contentDescription = "مشاركة")
-                                    }
+                                    }) { Icon(Icons.Rounded.Share, contentDescription = "مشاركة") }
                                     Spacer(Modifier.weight(1f))
-                                    TextButton(onClick = { viewModel.nextDhikr() }) {
-                                        Text("التالي")
-                                    }
+                                    TextButton(onClick = { viewModel.nextDhikr() }) { Text("التالي") }
                                 }
                             }
                         }
@@ -316,50 +276,94 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Progress Tracker KPIs
+            // 4. 3D KPI Metrics Tiles
             item {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    MetricTile("مكتملة", state.overview.completedLectures.toString(), Icons.Rounded.CheckCircle, Color(0xFF4E8572), onOpenLibrary)
-                    MetricTile("قيد الدراسة", state.overview.inProgressLectures.toString(), Icons.Rounded.Description, MaterialTheme.colorScheme.primary, onOpenLibrary)
-                    MetricTile("لم تبدأ", state.overview.notStartedLectures.toString(), Icons.Rounded.LocalLibrary, Color(0xFF9B7788), onOpenLibrary)
-                    MetricTile("ساعات اليوم", "${"%.1f".format(state.overview.todayStudyMinutes / 60f)}", Icons.Rounded.Timer, Color(0xFFC84F82)) { onOpenPlanner(4) }
-                    MetricTile("الأسبوع", "${"%.1f".format(state.overview.weekStudyMinutes / 60f)} س", Icons.Rounded.CalendarMonth, Color(0xFFB87489)) { onOpenPlanner(0) }
-                    MetricTile("مراجعات اليوم", state.dueReviewsToday.toString(), Icons.Rounded.AutoStories, MaterialTheme.colorScheme.secondary, onOpenFlashcards)
+                    Metric3DTile("مكتملة", state.overview.completedLectures.toString(), Icons.Rounded.CheckCircle, RoseSuccess, onOpenLibrary)
+                    Metric3DTile("قيد الدراسة", state.overview.inProgressLectures.toString(), Icons.Rounded.Description, DeepRose, onOpenLibrary)
+                    Metric3DTile("لم تبدأ", state.overview.notStartedLectures.toString(), Icons.Rounded.LocalLibrary, RoseGold, onOpenLibrary)
+                    Metric3DTile("ساعات اليوم", "${"%.1f".format(state.overview.todayStudyMinutes / 60f)}", Icons.Rounded.Timer, DustyRose) { onOpenPlanner(4) }
+                    Metric3DTile("مراجعات اليوم", state.dueReviewsToday.toString(), Icons.Rounded.AutoStories, Color(0xFFB87489), onOpenFlashcards)
+                    Metric3DTile("الإنجازات", "3D", Icons.Rounded.EmojiEvents, DeepRose) { onOpenPlanner(5) }
                 }
             }
 
-            // 5. Smart Assistant Shortcuts (Planner, Pomodoro, Calendar, Achievements, Medical Tools)
+            // 5. Smart Command Shortcuts (includes Cloud Sync + Zad Yaqeen + 3D Trophy)
             item {
-                Text("المساعد الدراسي والأدوات الطبية", style = MaterialTheme.typography.titleLarge)
+                Text("أدوات القيادة الدراسية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShortcutPill("المزامنة السحابية", Icons.Rounded.Cloud, onOpenCloudSync)
+                    ShortcutPill("زاد يقين (7 أقسام)", Icons.Rounded.AutoStories, onOpenZadYaqeen)
                     ShortcutPill("خططي أسبوعك", Icons.Rounded.CalendarMonth) { onOpenPlanner(2) }
                     ShortcutPill("مؤقت Pomodoro", Icons.Rounded.Timer) { onOpenPlanner(4) }
-                    ShortcutPill("الإنجازات", Icons.Rounded.EmojiEvents) { onOpenPlanner(5) }
-                    ShortcutPill("مركز المراجعة", Icons.Rounded.Style, onOpenFlashcards)
-                    ShortcutPill("القاموس الطبي", Icons.Rounded.MenuBook, onOpenDictionary)
+                    ShortcutPill("البطاقات و FSRS", Icons.Rounded.Style, onOpenFlashcards)
                     ShortcutPill("أسئلة USMLE", Icons.Rounded.Quiz, onOpenMcq)
+                    ShortcutPill("القاموس الطبي", Icons.Rounded.MenuBook, onOpenDictionary)
                     ShortcutPill("المرجع والحاسبات", Icons.Rounded.Calculate, onOpenMedicalTools)
                     ShortcutPill("الملخصات", Icons.Rounded.Bookmark, onOpenSummaries)
+                    ShortcutPill("الإعدادات و 3D", Icons.Rounded.EmojiEvents, onOpenSettings)
                 }
             }
 
-            // 6. «ماذا أدرس اليوم؟» — Persistent Room Daily Tasks
+            // 6. Medical Subjects 3D Carousel with Custom 3D Illustrations
             item {
-                Card(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("المواد الطبية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    AssistChip(onClick = onOpenLibrary, label = { Text("عرض الكل") })
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.subjects, key = { it.id }) { subject ->
+                        Pink3DCard(
+                            modifier = Modifier.width(168.dp),
+                            accentColor = Color(subject.colorHex),
+                            elevationDp = 8.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = { onOpenSubject(subject.id) },
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Medical3DIllustrationTile(
+                                    drawableRes = medical3DDrawableForSubject(subject.nameEn, subject.nameAr),
+                                    contentDescription = "رسم توضيحي لمادة ${subject.nameAr}",
+                                    size = 64.dp,
+                                    accent = Color(subject.colorHex),
+                                )
+                                Text(subject.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                BidiMedicalText(text = subject.nameEn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "الرسومات ثلاثية الأبعاد توضيحية تحفيزية وليست مراجع تشريحية دقيقة.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            // 7. «ماذا أدرس اليوم؟» 3D Daily Tasks Card
+            item {
+                Pink3DCard(elevationDp = 7.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("ماذا أدرس اليوم؟ (${state.overview.todayCompletionPercent}%)", style = MaterialTheme.typography.titleLarge)
+                            Text("ماذا أدرس اليوم؟ (${state.overview.todayCompletionPercent}%)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             TextButton(onClick = { onOpenPlanner(0) }) { Text("الجدول الكامل") }
                         }
+                        Pink3DProgressBar(progress = state.overview.todayCompletionPercent / 100f, height = 8.dp)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -372,13 +376,13 @@ fun DashboardScreen(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
-                            Button(onClick = {
+                            Pink3DButton(onClick = {
                                 viewModel.addTodayTask(newTaskText)
                                 newTaskText = ""
                             }) { Icon(Icons.Rounded.Add, contentDescription = "إضافة") }
                         }
                         if (state.todayTasks.isEmpty()) {
-                            Text("لا توجد مهام مجدولة لليوم بعد. أضيفي مهمة أو أنشئي خطة في «خططي أسبوعك».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("لا توجد مهام مجدولة لليوم بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             state.todayTasks.take(6).forEach { task ->
                                 Row(
@@ -388,7 +392,7 @@ fun DashboardScreen(
                                     Icon(
                                         if (task.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                         contentDescription = null,
-                                        tint = if (task.isCompleted) Color(0xFF4E8572) else MaterialTheme.colorScheme.primary,
+                                        tint = if (task.isCompleted) RoseSuccess else DeepRose,
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     BidiMedicalText(
@@ -406,109 +410,30 @@ fun DashboardScreen(
                 }
             }
 
-            // 7. Incomplete Lectures Box
-            if (state.incompleteLectures.isNotEmpty()) {
-                item {
-                    Text("صندوق المحاضرات غير المكتملة", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.incompleteLectures.take(4).forEach { (doc, prog) ->
-                            OutlinedCard(
-                                modifier = Modifier.fillMaxWidth().clickable { onOpenReader(doc.id, prog.lastPageIndex) },
-                            ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Icon(Icons.Rounded.Description, null, tint = MaterialTheme.colorScheme.primary)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        BidiMedicalText(text = doc.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                                        Text("وصلتِ لص ${prog.lastPageIndex + 1} من ${prog.totalPages} (${prog.progressPercent}%)", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 8. Medical Subjects Carousel (opens isolated Subject Workspace!)
+            // 8. Recent Files
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("المواد الطبية", style = MaterialTheme.typography.titleLarge)
-                    AssistChip(onClick = onOpenLibrary, label = { Text("عرض الكل") })
-                }
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.subjects, key = { it.id }) { subject ->
-                        Surface(
-                            modifier = Modifier.width(164.dp).clickable { onOpenSubject(subject.id) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = 1.dp,
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(subject.colorHex)))
-                                Text(subject.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                BidiMedicalText(text = subject.nameEn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 9. Favorites Quick List
-            if (state.favoriteDocs.isNotEmpty()) {
-                item {
-                    Text("المحاضرات المفضلة", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.favoriteDocs.take(6), key = { it.id }) { doc ->
-                            AssistChip(
-                                onClick = { onOpenReader(doc.id, doc.lastReadPage) },
-                                label = { Text(doc.title.take(22)) },
-                                leadingIcon = { Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFC84F82), modifier = Modifier.size(16.dp)) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 10. Recent Files Section
-            item {
-                Text("الملفات الأخيرة", style = MaterialTheme.typography.titleLarge)
+                Text("الملفات الأخيرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 if (state.recentFiles.isEmpty()) {
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pink3DCard(glassmorphic = true, elevationDp = 4.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("لا توجد محاضرات مستوردة بعد.", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "اضغطي «استيراد محاضرة» لاختيار ملف من الهاتف، أو افتحي أي PDF/Word/PowerPoint من مدير الملفات واختر «د. يقين».",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text("اضغطي «استيراد محاضرة» لاختيار ملف من الهاتف، أو افتحي أي PDF/Word/PowerPoint من مدير الملفات واختر «د. يقين».", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         state.recentFiles.forEach { rec ->
-                            OutlinedCard(
-                                modifier = Modifier.fillMaxWidth().clickable { onOpenReader(rec.document.id, rec.document.lastReadPage) },
+                            Pink3DCard(
+                                elevationDp = 5.dp,
+                                contentPadding = PaddingValues(14.dp),
+                                onClick = { onOpenReader(rec.document.id, rec.document.lastReadPage) },
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Rounded.Description, contentDescription = null, tint = DeepRose)
                                     Column(modifier = Modifier.weight(1f)) {
                                         BidiMedicalText(text = rec.document.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                        Text(
-                                            "${rec.subjectNameAr} · ${rec.document.documentType.displayLabel} · ${rec.document.pageCount} صفحة",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Text("${rec.subjectNameAr} · ${rec.document.documentType.displayLabel} · ${rec.document.pageCount} صفحة", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -517,35 +442,29 @@ fun DashboardScreen(
                 }
             }
         }
-
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
 @Composable
-private fun MetricTile(
+private fun Metric3DTile(
     label: String,
     value: String,
     icon: ImageVector,
     accent: Color,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.width(152.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp,
+    Pink3DCard(
+        modifier = Modifier.width(154.dp),
+        accentColor = accent,
+        elevationDp = 6.dp,
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(12.dp),
+        onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Floating3DOrb(size = 38.dp, accent = accent, bobAmplitudePx = 0f) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
             }
             Column {
                 Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -564,6 +483,6 @@ private fun ShortcutPill(
     AssistChip(
         onClick = onClick,
         label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = DeepRose) },
     )
 }

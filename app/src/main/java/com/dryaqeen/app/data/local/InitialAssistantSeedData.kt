@@ -97,28 +97,34 @@ object InitialAssistantSeedData {
     )
 
     fun defaultWelcomeMessages(): List<WelcomeMessageEntity> = listOf(
-        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "أهلين بيك يا أميرة، يوم جديد وفرصة جديدة تقربي فيها من حلمك."),
-        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "صباح الورد يا دكتورة المستقبل، خطوة صغيرة اليوم تصنع فرقاً كبيراً غداً."),
-        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "ابدئي يومك بهدوء وثقة، أنتِ قادرة على الوصول بإذن الله."),
-        WelcomeMessageEntity(slot = MessageSlot.AFTERNOON.name, text = "يا يقين، تذكري أن كل صفحة تقرئينها اليوم تقربك من اللحظة اللي تسمعي فيها لقب دكتورة."),
+        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "أهلين بيك يا أميرة، مكانك اليوم بين الإنجاز والنجاح."),
+        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "صباح الورد يا دكتورة المستقبل، مستقبلك الجميل يبدأ من صفحة اليوم."),
+        WelcomeMessageEntity(slot = MessageSlot.MORNING.name, text = "أهلين بأجمل دكتورة مستقبلية، جاهزة نحقق إنجاز جديد؟"),
+        WelcomeMessageEntity(slot = MessageSlot.AFTERNOON.name, text = "يا يقين، كل معلومة تتعلمينها اليوم تقربك خطوة من حلمك."),
+        WelcomeMessageEntity(slot = MessageSlot.AFTERNOON.name, text = "لا تنسي يا أميرة، الطريق الطويل يبدأ بخطوة صغيرة، وأنتِ كل يوم تتقدمين."),
         WelcomeMessageEntity(slot = MessageSlot.AFTERNOON.name, text = "أهلين بدكتورتنا الجميلة، فخورة بكل خطوة تخطيها في طريق العلم."),
-        WelcomeMessageEntity(slot = MessageSlot.AFTERNOON.name, text = "لا تستعجلي النتائج، المهم ألا تتوقفي عن التقدم."),
+        WelcomeMessageEntity(slot = MessageSlot.EVENING.name, text = "دكتورة يقين، خلي حلمك أكبر من تعبك، وخطواتك أقوى من تأجيلك."),
         WelcomeMessageEntity(slot = MessageSlot.EVENING.name, text = "تعب اليوم هو إنجاز الغد، واسم دكتورة يقين يستاهل كل هذا الاجتهاد."),
-        WelcomeMessageEntity(slot = MessageSlot.EVENING.name, text = "مساء الهدوء يا يقين، راجعي إنجازك اليوم وافخري بكل صفحة أنهيتها."),
-        WelcomeMessageEntity(slot = MessageSlot.BEDTIME.name, text = "وقت الراحة الآن يا دكتورتنا؛ النوم الجيد يثبّت المعلومات في ذاكرتك ويمنحك طاقة الغد."),
-        WelcomeMessageEntity(slot = MessageSlot.BEDTIME.name, text = "لا ترهقي نفسك الليلة يا يقين، غداً يوم أجمل لإكمال رحلتك بإذن الله."),
-        WelcomeMessageEntity(slot = MessageSlot.LECTURE_COMPLETED.name, text = "أحسنتِ يا دكتورة المستقبل، محاضرة أخرى أصبحت وراءك."),
+        WelcomeMessageEntity(slot = MessageSlot.BEDTIME.name, text = "راجعي بهدوء، نامي جيداً، وادخلي يومك القادم متوكلة على الله."),
+        WelcomeMessageEntity(slot = MessageSlot.BEDTIME.name, text = "لا ترهقي نفسك الليلة يا يقين، الراحة جزء مهم من رحلة النجاح."),
+        WelcomeMessageEntity(slot = MessageSlot.LECTURE_COMPLETED.name, text = "برافو يا يقين، محاضرة أخرى أصبحت جزءاً من معرفتك."),
         WelcomeMessageEntity(slot = MessageSlot.SUBJECT_COMPLETED.name, text = "إنجاز جميل يا يقين، خطوة جديدة نحو حلمك الكبير."),
-        WelcomeMessageEntity(slot = MessageSlot.ON_SCHEDULE.name, text = "رائعة يا أميرة، التزامك اليوم هو استثمار في مستقبلك."),
+        WelcomeMessageEntity(slot = MessageSlot.ON_SCHEDULE.name, text = "رائعة، انضباطك اليوم هو أجمل استثمار في مستقبلك."),
         WelcomeMessageEntity(slot = MessageSlot.BEHIND_SCHEDULE.name, text = "لا بأس يا يقين، لا تجعلي يوماً غير مثالي يفسد رحلتك، ابدئي من جديد."),
+        WelcomeMessageEntity(slot = MessageSlot.EXAM.name, text = "باقي خطوة وتحصدي تعبك، ثقي بنفسك وخذي نفساً عميقاً."),
+        WelcomeMessageEntity(slot = MessageSlot.EXAM.name, text = "أنتِ لا تحتاجين إلى الكمال، تحتاجين إلى التركيز والاستمرار."),
+        WelcomeMessageEntity(slot = MessageSlot.REVIEW_COMPLETED.name, text = "كل مراجعة تقربك من إتقان المعلومة، استمري يا دكتورة."),
     )
 
     fun defaultAchievements(): List<AchievementEntity> = listOf(
-        AchievementEntity(key = "first_lecture", titleAr = "بداية الرحلة", descriptionAr = "إكمال أول محاضرة طبية في د. يقين."),
+        AchievementEntity(key = "first_lecture", titleAr = "First Lecture · بداية الرحلة", descriptionAr = "إكمال أول محاضرة طبية في د. يقين."),
         AchievementEntity(key = "five_lectures", titleAr = "همّة عالية", descriptionAr = "إكمال 5 محاضرات طبية بنجاح."),
         AchievementEntity(key = "first_note", titleAr = "قلم الدكتورة", descriptionAr = "كتابة أول ملاحظة مستقلة داخل مادة."),
+        AchievementEntity(key = "anatomy_explorer", titleAr = "Anatomy Explorer · مستكشفة التشريح", descriptionAr = "بدء دراسة محاضرة في مادة التشريح."),
         AchievementEntity(key = "first_focus", titleAr = "تركيز هادئ", descriptionAr = "إتمام أول جلسة Pomodoro بنجاح."),
-        AchievementEntity(key = "hour_study", titleAr = "ساعة من الإتقان", descriptionAr = "إكمال 60 دقيقة من الدراسة المركّزة."),
-        AchievementEntity(key = "ten_tasks", titleAr = "التزام رائع", descriptionAr = "إنجاز 10 مهام من الجدول الدراسي."),
+        AchievementEntity(key = "hour_study", titleAr = "Focus Champion · بطلة التركيز", descriptionAr = "إكمال 60 دقيقة من الدراسة المركّزة."),
+        AchievementEntity(key = "revision_master", titleAr = "Revision Master · متقنة المراجعة", descriptionAr = "إنجاز 5 مهام مراجعة أو بطاقات."),
+        AchievementEntity(key = "ten_tasks", titleAr = "Weekly Achievement · إنجاز أسبوعي", descriptionAr = "إنجاز 10 مهام من الجدول الدراسي."),
+        AchievementEntity(key = "study_streak", titleAr = "Study Streak · استمرارية جميلة", descriptionAr = "تسجيل جلسات دراسة في 3 أيام مختلفة."),
     )
 }

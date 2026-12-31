@@ -9,6 +9,8 @@ enum class MessageSlot(val labelAr: String) {
     SUBJECT_COMPLETED("إنهاء مادة"),
     ON_SCHEDULE("الالتزام بالجدول"),
     BEHIND_SCHEDULE("التأخر عن الجدول"),
+    EXAM("أوقات الاختبارات"),
+    REVIEW_COMPLETED("إتمام المراجعة"),
 }
 
 enum class DhikrCategory(val labelAr: String) {

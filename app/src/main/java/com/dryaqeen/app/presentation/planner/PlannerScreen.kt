@@ -676,51 +676,54 @@ private fun PomodoroTab(state: PlannerUiState, vm: PlannerViewModel) {
 @Composable
 private fun AchievementsTab(state: PlannerUiState) {
     val unlocked = state.achievements.count { it.unlockedAt != null }
+    val total = state.achievements.size.coerceAtLeast(1)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("مساحة إنجازات دكتورة يقين ($unlocked من ${state.achievements.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("كل خطوة صغيرة تقربك من حلمك؛ لا مقارنة بأحد، فقط تقدّمك أنتِ.", style = MaterialTheme.typography.labelMedium)
+            com.dryaqeen.app.presentation.theme.Pink3DCard(glassmorphic = true, elevationDp = 9.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                        drawableRes = com.dryaqeen.app.R.drawable.med3d_trophy,
+                        contentDescription = "شارة إنجازات ثلاثية الأبعاد",
+                        size = 64.dp,
+                        animateFloat = true,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("إنجازات دكتورة يقين ($unlocked / ${state.achievements.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        com.dryaqeen.app.presentation.theme.Pink3DProgressBar(progress = unlocked.toFloat() / total, height = 8.dp)
+                        Text("كل خطوة صغيرة تقربك من حلمك؛ لا مقارنة بأحد، فقط تقدّمك أنتِ.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
         items(state.achievements, key = { it.key }) { ach ->
             val isUnlocked = ach.unlockedAt != null
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            com.dryaqeen.app.presentation.theme.Pink3DCard(
+                glassmorphic = !isUnlocked,
+                accentColor = if (isUnlocked) com.dryaqeen.app.presentation.theme.DeepRose else com.dryaqeen.app.presentation.theme.RoseGold,
+                elevationDp = if (isUnlocked) 8.dp else 3.dp,
+                contentPadding = PaddingValues(14.dp),
+            ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (isUnlocked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.EmojiEvents,
-                            null,
-                            tint = if (isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                        drawableRes = com.dryaqeen.app.R.drawable.med3d_trophy,
+                        contentDescription = ach.titleAr,
+                        size = 46.dp,
+                        accent = if (isUnlocked) com.dryaqeen.app.presentation.theme.DeepRose else Color.Gray,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ach.titleAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(ach.descriptionAr, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        if (isUnlocked) "متحقق" else "قادم",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isUnlocked) Color(0xFF4E8572) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    com.dryaqeen.app.presentation.theme.UltimateBadgePill(
+                        text = if (isUnlocked) "مُتحقّق" else "قادم",
+                        accent = if (isUnlocked) com.dryaqeen.app.presentation.theme.RoseSuccess else com.dryaqeen.app.presentation.theme.RoseGold,
                     )
                 }
             }

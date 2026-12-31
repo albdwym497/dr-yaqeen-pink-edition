@@ -28,7 +28,7 @@ private val LightPinkColorScheme = lightColorScheme(
     onTertiary = DarkPlum,
     tertiaryContainer = Color(0xFFFAEEF1),
     onTertiaryContainer = DarkPlum,
-    background = BlushWhite,
+    background = UltimateBg,
     onBackground = DarkPlum,
     surface = LightPink,
     onSurface = DarkPlum,
@@ -109,6 +109,7 @@ private val DrYaqeenTypography = Typography(
 @Composable
 fun DrYaqeenTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
+    motionQuality: com.dryaqeen.app.domain.model.MotionQuality = com.dryaqeen.app.domain.model.MotionQuality.FULL_3D,
     content: @Composable () -> Unit,
 ) {
     val colors = when (themeMode) {
@@ -118,7 +119,10 @@ fun DrYaqeenTheme(
     }
 
     // Keep Arabic RTL as primary layout direction; English medical terms use Unicode LRI isolates.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalMotionQuality provides motionQuality,
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = DrYaqeenTypography,

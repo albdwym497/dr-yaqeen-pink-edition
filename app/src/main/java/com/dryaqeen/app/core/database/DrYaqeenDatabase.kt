@@ -38,8 +38,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AdhkarEntity::class,
         WelcomeMessageEntity::class,
         AchievementEntity::class,
+        // v3 Cloud Sync & Conflict Resolution tables
+        SyncQueueEntity::class,
+        SyncConflictEntity::class,
+        CloudAccountEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class DrYaqeenDatabase : RoomDatabase() {
@@ -50,6 +54,7 @@ abstract class DrYaqeenDatabase : RoomDatabase() {
     abstract fun flashcardDao(): FlashcardDao
     abstract fun dictionaryDao(): DictionaryDao
     abstract fun assistantDao(): AssistantDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val DATABASE_NAME = "dr_yaqeen.db"
@@ -246,7 +251,70 @@ abstract class DrYaqeenDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        /**
+         * Safe non-destructive migration v2 -> v3 adding offline-first Cloud Sync queue,
+         * multi-device conflict tracking, and isolated Google account records.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_queue` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `account_uid` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `entityId` INTEGER NOT NULL,
+                        `operation` TEXT NOT NULL,
+                        `localVersion` INTEGER NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `payloadSummary` TEXT NOT NULL,
+                        `lastError` TEXT,
+                        `retryCount` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_queue_account_uid` ON `sync_queue` (`account_uid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_queue_state` ON `sync_queue` (`state`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_conflicts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `account_uid` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `entityId` INTEGER NOT NULL,
+                        `localVersion` INTEGER NOT NULL,
+                        `remoteVersion` INTEGER NOT NULL,
+                        `localDeviceId` TEXT NOT NULL,
+                        `remoteDeviceId` TEXT NOT NULL,
+                        `localUpdatedAt` INTEGER NOT NULL,
+                        `remoteUpdatedAt` INTEGER NOT NULL,
+                        `localPreview` TEXT NOT NULL,
+                        `remotePreview` TEXT NOT NULL,
+                        `resolved` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_conflicts_account_uid` ON `sync_conflicts` (`account_uid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_conflicts_resolved` ON `sync_conflicts` (`resolved`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cloud_accounts` (
+                        `uid` TEXT NOT NULL,
+                        `email` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `lastSyncAt` INTEGER,
+                        PRIMARY KEY(`uid`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         val DURABILITY_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {

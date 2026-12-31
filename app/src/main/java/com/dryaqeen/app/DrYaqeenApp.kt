@@ -67,8 +67,7 @@ class DrYaqeenApp : Application(), Configuration.Provider {
         if (assistantDao.countWelcomeMessages() == 0) {
             assistantDao.insertWelcomeMessages(InitialAssistantSeedData.defaultWelcomeMessages())
         }
-        if (assistantDao.countAchievements() == 0) {
-            assistantDao.insertAchievements(InitialAssistantSeedData.defaultAchievements())
-        }
+        // Always run idempotent IGNORE insert so upgrades from v1.0/v1.1 receive new Ultimate badges
+        assistantDao.insertAchievements(InitialAssistantSeedData.defaultAchievements())
     }
 }

@@ -193,6 +193,7 @@ class SettingsViewModel @Inject constructor(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
+    onOpenCloudSync: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -229,32 +230,77 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("الإعدادات والأمان", style = MaterialTheme.typography.headlineMedium)
+            Text("الإعدادات والأمان والتخصيص", style = MaterialTheme.typography.headlineMedium)
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
+            com.dryaqeen.app.presentation.theme.Pink3DCard(glassmorphic = true, elevationDp = 9.dp) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     com.dryaqeen.app.presentation.components.DrYaqeenLogo()
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
-                    ) {
-                        Text(
-                            BidiTextUtils.isolateLtr("v1.1.0 Pink Final"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                    com.dryaqeen.app.presentation.theme.UltimateBadgePill(
+                        BidiTextUtils.isolateLtr("v2.0.0 Pink 3D"),
+                    )
+                }
+            }
+        }
+
+        // Dual Device Display Mode Selector (Phone / Tablet / Auto)
+        item {
+            com.dryaqeen.app.presentation.theme.Pink3DCard(elevationDp = 7.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("وضع العرض الذكي (الهاتف / التابلت)", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "اختاري تخطيط الهاتف أو التابلت بحرية في أي وقت دون إغلاق المحاضرة أو فقدان الكتابات.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    com.dryaqeen.app.presentation.components.DeviceModeSelector(
+                        selectedMode = state.settings.displayMode,
+                        onSelect = { mode -> viewModel.updateSettings { it.copy(displayMode = mode) } },
+                    )
+                }
+            }
+        }
+
+        // 3D Motion Settings (Full 3D / Balanced / Reduced)
+        item {
+            com.dryaqeen.app.presentation.theme.Pink3DCard(elevationDp = 7.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("إعدادات الحركة ثلاثية الأبعاد (Motion Settings)", style = MaterialTheme.typography.titleLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.dryaqeen.app.domain.model.MotionQuality.entries.forEach { mq ->
+                            FilterChip(
+                                selected = state.settings.motionQuality == mq,
+                                onClick = { viewModel.updateSettings { it.copy(motionQuality = mq) } },
+                                label = { Text(mq.labelAr) },
+                            )
+                        }
                     }
+                    Text(
+                        state.settings.motionQuality.descriptionAr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        // Cloud Sync Hub Entry Card
+        item {
+            com.dryaqeen.app.presentation.theme.Pink3DCard(
+                elevationDp = 7.dp,
+                onClick = onOpenCloudSync,
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("الحساب السحابي والمزامنة (Google / Firebase)", style = MaterialTheme.typography.titleMedium)
+                        Text("إدارة الحساب، المزامنة التلقائية، تعارضات الأجهزة، وبصمات SHA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(onClick = onOpenCloudSync) { Text("فتح") }
                 }
             }
         }

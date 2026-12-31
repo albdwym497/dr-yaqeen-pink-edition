@@ -91,6 +91,18 @@ enum class ShapeType(val labelAr: String) {
     TRIANGLE("مثلث"),
 }
 
+enum class MotionQuality(val labelAr: String, val descriptionAr: String) {
+    FULL_3D("حركة 3D كاملة", "أقصى عمق وطبقات وتفاعلات وظلال ثلاثية الأبعاد"),
+    BALANCED("حركة متوازنة", "عمق خفيف وتأثيرات سلسة لتوفير البطارية"),
+    REDUCED("حركة مخففة", "أداء فائق وثابت بدون دوران أو طفو"),
+}
+
+enum class DisplayMode(val labelAr: String) {
+    AUTO("تلقائي حسب الشاشة"),
+    PHONE("وضع الهاتف"),
+    TABLET("وضع التابلت"),
+}
+
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val nightModeIntensity: Float = 0.85f,
@@ -108,6 +120,10 @@ data class UserSettings(
     val studyRemindersEnabled: Boolean = false,
     val pomodoroFocusMinutes: Int = 25,
     val pomodoroBreakMinutes: Int = 5,
+    val motionQuality: MotionQuality = MotionQuality.FULL_3D,
+    val displayMode: DisplayMode = DisplayMode.AUTO,
+    val autoSyncEnabled: Boolean = true,
+    val wifiOnlySync: Boolean = true,
 )
 
 data class AcademicYear(

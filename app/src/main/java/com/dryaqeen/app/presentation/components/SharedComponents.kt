@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -166,7 +167,7 @@ fun DrYaqeenLogo(
             )
             if (!compact) {
                 Text(
-                    text = BidiTextUtils.isolateLtr("Dr. Yaqeen · Pink Edition"),
+                    text = BidiTextUtils.isolateLtr("Dr. Yaqeen · Pink 3D Ultimate"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 0.4.sp,
@@ -177,44 +178,92 @@ fun DrYaqeenLogo(
 }
 
 /**
- * Serene animated Pink Edition Splash Screen displayed briefly on cold launch.
+ * Premium 3D animated Welcome Splash Screen featuring a perspective-rotating Dr. Yaqeen emblem,
+ * floating 3D medical illustration orbs, layered blush gradients, gradual name reveal, and
+ * a rotating personalized encouragement message for Dr. Yaqeen.
  */
 @Composable
 fun PinkSplashScreen(
+    greetingText: String = "أهلين بيك يا أميرة، مكانك اليوم بين الإنجاز والنجاح.",
     onFinished: () -> Unit,
 ) {
-    val scale = remember { Animatable(0.86f) }
+    val motion = com.dryaqeen.app.presentation.theme.LocalMotionQuality.current
+    val scale = remember { Animatable(0.76f) }
     val alpha = remember { Animatable(0f) }
+    val rotY = remember { Animatable(if (motion == com.dryaqeen.app.domain.model.MotionQuality.REDUCED) 0f else -28f) }
+    val greetingAlpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         alpha.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-        scale.animateTo(1f, animationSpec = tween(520, easing = FastOutSlowInEasing))
-        delay(650)
+        scale.animateTo(1f, animationSpec = tween(620, easing = FastOutSlowInEasing))
+        rotY.animateTo(0f, animationSpec = tween(720, easing = FastOutSlowInEasing))
+        greetingAlpha.animateTo(1f, animationSpec = tween(480, easing = FastOutSlowInEasing))
+        delay(900)
         onFinished()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    com.dryaqeen.app.presentation.theme.Pink3DBackdrop {
+        // Subtle floating 3D medical accents (decorative study illustrations)
+        if (motion != com.dryaqeen.app.domain.model.MotionQuality.REDUCED) {
+            com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                drawableRes = com.dryaqeen.app.R.drawable.med3d_heart,
+                contentDescription = "رسم توضيحي ثلاثي الأبعاد للقلب",
+                size = 58.dp,
+                animateFloat = true,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 28.dp, top = 76.dp)
+                    .alpha(alpha.value * 0.9f),
+            )
+            com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                drawableRes = com.dryaqeen.app.R.drawable.med3d_brain,
+                contentDescription = "رسم توضيحي ثلاثي الأبعاد للدماغ",
+                size = 54.dp,
+                animateFloat = true,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 30.dp, top = 96.dp)
+                    .alpha(alpha.value * 0.9f),
+            )
+            com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                drawableRes = com.dryaqeen.app.R.drawable.med3d_stethoscope,
+                contentDescription = "سماعة طبية ثلاثية الأبعاد",
+                size = 60.dp,
+                animateFloat = true,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 32.dp, bottom = 84.dp)
+                    .alpha(alpha.value * 0.9f),
+            )
+            com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                drawableRes = com.dryaqeen.app.R.drawable.med3d_microscope,
+                contentDescription = "مجهر طبي ثلاثي الأبعاد",
+                size = 52.dp,
+                animateFloat = true,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 30.dp, bottom = 94.dp)
+                    .alpha(alpha.value * 0.9f),
+            )
+        }
+
         Column(
             modifier = Modifier
-                .scale(scale.value)
+                .align(Alignment.Center)
+                .padding(horizontal = 28.dp)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    rotationY = rotY.value
+                    cameraDistance = 14f * density
+                }
                 .alpha(alpha.value),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            DrYaqeenEmblem(size = 96.dp)
+            com.dryaqeen.app.presentation.theme.Floating3DOrb(size = 112.dp, accent = DustyRose, bobAmplitudePx = 7f) {
+                DrYaqeenEmblem(size = 86.dp)
+            }
             Text(
                 text = "د. يقين",
                 style = MaterialTheme.typography.displaySmall,
@@ -224,18 +273,91 @@ fun PinkSplashScreen(
                 text = BidiTextUtils.isolateLtr("Dr. Yaqeen"),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.2.sp,
             )
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = SoftPink.copy(alpha = 0.35f),
+            com.dryaqeen.app.presentation.theme.UltimateBadgePill(
+                text = BidiTextUtils.isolateLtr("Pink 3D Ultimate Edition"),
+            )
+            Spacer(Modifier.height(6.dp))
+            com.dryaqeen.app.presentation.theme.Pink3DCard(
+                glassmorphic = true,
+                elevationDp = 6.dp,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                modifier = Modifier.alpha(greetingAlpha.value),
             ) {
                 Text(
-                    text = BidiTextUtils.isolateLtr("Medical Study Studio · Pink Edition"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    text = greetingText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Tactile 3D device display mode selector allowing live switching between Phone Mode,
+ * Tablet Mode, and Auto without losing reader state, strokes, or audio playback.
+ */
+@Composable
+fun DeviceModeSelector(
+    selectedMode: com.dryaqeen.app.domain.model.DisplayMode,
+    onSelect: (com.dryaqeen.app.domain.model.DisplayMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            Triple(com.dryaqeen.app.domain.model.DisplayMode.AUTO, "تلقائي", "auto"),
+            Triple(com.dryaqeen.app.domain.model.DisplayMode.PHONE, "الهاتف", "phone"),
+            Triple(com.dryaqeen.app.domain.model.DisplayMode.TABLET, "التابلت", "tablet"),
+        ).forEach { (mode, label, iconKind) ->
+            val active = selectedMode == mode
+            com.dryaqeen.app.presentation.theme.Pink3DCard(
+                modifier = Modifier.weight(1f),
+                glassmorphic = !active,
+                accentColor = if (active) com.dryaqeen.app.presentation.theme.DeepRose else RoseGold,
+                elevationDp = if (active) 9.dp else 3.dp,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp, horizontal = 6.dp),
+                onClick = { onSelect(mode) },
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Canvas(modifier = Modifier.size(width = if (iconKind == "tablet") 28.dp else 20.dp, height = 22.dp)) {
+                        val c = if (active) com.dryaqeen.app.presentation.theme.DeepRose else RoseGold
+                        drawRoundRect(
+                            color = c.copy(alpha = if (active) 0.25f else 0.12f),
+                            size = size,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f, 5f),
+                        )
+                        drawRoundRect(
+                            color = c,
+                            size = size,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f, 5f),
+                            style = Stroke(width = if (active) 3f else 2f),
+                        )
+                        if (iconKind == "auto") {
+                            drawLine(
+                                color = c,
+                                start = Offset(size.width * 0.5f, 4f),
+                                end = Offset(size.width * 0.5f, size.height - 4f),
+                                strokeWidth = 2f,
+                            )
+                        }
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) com.dryaqeen.app.presentation.theme.DeepRose else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

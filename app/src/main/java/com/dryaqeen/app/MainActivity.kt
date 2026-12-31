@@ -47,12 +47,16 @@ class MainActivity : ComponentActivity() {
             )
             var showSplash by rememberSaveable { mutableStateOf(incomingFileHandler.pendingFile.value == null) }
 
-            DrYaqeenTheme(themeMode = settings.themeMode) {
+            DrYaqeenTheme(
+                themeMode = settings.themeMode,
+                motionQuality = settings.motionQuality,
+            ) {
                 Crossfade(targetState = showSplash, label = "splash_transition") { splash ->
                     if (splash) {
-                        PinkSplashScreen(onFinished = { showSplash = false })
+                        val (_, greeting) = com.dryaqeen.app.domain.model.WelcomeMessageEngine.currentGreeting(emptyList())
+                        PinkSplashScreen(greetingText = greeting, onFinished = { showSplash = false })
                     } else {
-                        DrYaqeenAppScaffold()
+                        DrYaqeenAppScaffold(displayMode = settings.displayMode)
                     }
                 }
             }

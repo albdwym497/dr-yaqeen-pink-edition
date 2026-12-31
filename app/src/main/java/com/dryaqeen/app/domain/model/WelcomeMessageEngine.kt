@@ -41,13 +41,15 @@ object WelcomeMessageEngine {
     }
 
     fun defaultSlotMessage(slot: MessageSlot): String = when (slot) {
-        MessageSlot.MORNING -> "صباح الورد يا دكتورة المستقبل، خطوة صغيرة اليوم تصنع فرقاً كبيراً غداً."
-        MessageSlot.AFTERNOON -> "أهلين بدكتورتنا الجميلة، فخورة بكل خطوة تخطيها في طريق العلم."
-        MessageSlot.EVENING -> "ابدئي مراجعتك بهدوء وثقة، أنتِ قادرة على الوصول بإذن الله."
-        MessageSlot.BEDTIME -> "أحسنتِ اليوم يا يقين، لا ترهقي نفسك؛ الراحة جزء مهم من رحلة النجاح."
-        MessageSlot.LECTURE_COMPLETED -> "أحسنتِ يا دكتورة المستقبل، محاضرة أخرى أصبحت وراءك."
+        MessageSlot.MORNING -> "صباح الورد يا دكتورة المستقبل، مستقبلك الجميل يبدأ من صفحة اليوم."
+        MessageSlot.AFTERNOON -> "يا يقين، كل معلومة تتعلمينها اليوم تقربك خطوة من حلمك."
+        MessageSlot.EVENING -> "دكتورة يقين، خلي حلمك أكبر من تعبك، وخطواتك أقوى من تأجيلك."
+        MessageSlot.BEDTIME -> "راجعي بهدوء، نامي جيداً، وتذكري أن الراحة جزء مهم من رحلة النجاح."
+        MessageSlot.LECTURE_COMPLETED -> "برافو يا يقين، محاضرة أخرى أصبحت جزءاً من معرفتك."
         MessageSlot.SUBJECT_COMPLETED -> "إنجاز جميل يا يقين، خطوة جديدة نحو حلمك الكبير."
-        MessageSlot.ON_SCHEDULE -> "رائعة يا أميرة، التزامك اليوم هو استثمار في مستقبلك."
+        MessageSlot.ON_SCHEDULE -> "رائعة، انضباطك اليوم هو أجمل استثمار في مستقبلك."
         MessageSlot.BEHIND_SCHEDULE -> "لا بأس يا يقين، لا تجعلي يوماً غير مثالي يفسد رحلتك، ابدئي من جديد."
+        MessageSlot.EXAM -> "باقي خطوة وتحصدي تعبك، ثقي بنفسك وخذي نفساً عميقاً."
+        MessageSlot.REVIEW_COMPLETED -> "كل مراجعة تقربك من إتقان المعلومة، استمري يا دكتورة."
     }
 }

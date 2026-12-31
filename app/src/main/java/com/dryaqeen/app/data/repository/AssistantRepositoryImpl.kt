@@ -420,17 +420,28 @@ class AssistantRepositoryImpl @Inject constructor(
         val progressList = dao.observeAllProgress().first()
         val completedCount = progressList.count { it.status == LectureStatus.COMPLETED.name }
         val notesCount = dao.countAllNotes()
-        val completedTasks = dao.countCompletedTasks()
+        val allTasks = dao.observeAllTasks().first()
+        val completedTasks = allTasks.count { it.isCompleted }
+        val completedReviews = allTasks.count {
+            it.isCompleted && (it.taskType == TaskType.REVIEW.name || it.taskType == TaskType.FLASHCARDS.name)
+        }
         val sessions = dao.observeSessions().first()
         val totalMinutes = sessions.sumOf { it.durationSeconds } / 60L
         val hasPomodoro = sessions.any { it.sessionType == "POMODORO" }
+        val distinctDays = sessions.map { it.startedAt / 86_400_000L }.toSet().size
+        val subjects = libraryDao.getAllSubjectsOnce()
+        val anatomyIds = subjects.filter { it.nameEn.contains("anatomy", true) || it.nameAr.contains("تشريح") }.map { it.id }.toSet()
+        val exploredAnatomy = progressList.any { it.subjectId in anatomyIds }
 
         if (completedCount >= 1) dao.unlockAchievement("first_lecture")
         if (completedCount >= 5) dao.unlockAchievement("five_lectures")
         if (notesCount >= 1) dao.unlockAchievement("first_note")
+        if (exploredAnatomy) dao.unlockAchievement("anatomy_explorer")
         if (hasPomodoro) dao.unlockAchievement("first_focus")
         if (totalMinutes >= 60L) dao.unlockAchievement("hour_study")
+        if (completedReviews >= 5) dao.unlockAchievement("revision_master")
         if (completedTasks >= 10) dao.unlockAchievement("ten_tasks")
+        if (distinctDays >= 3) dao.unlockAchievement("study_streak")
     }
 
     // Mappers

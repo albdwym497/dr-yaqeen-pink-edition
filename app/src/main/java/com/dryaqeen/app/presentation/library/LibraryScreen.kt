@@ -276,16 +276,14 @@ fun LibraryScreen(
                     items(state.subjects, key = { it.id }) { subject ->
                         val stats = state.subjectStats[subject.id] ?: SubjectSummaryStats()
                         var menuOpen by remember { mutableStateOf(false) }
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenSubject(subject.id) },
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        com.dryaqeen.app.presentation.theme.Pink3DCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            accentColor = Color(subject.colorHex),
+                            elevationDp = 8.dp,
+                            contentPadding = PaddingValues(16.dp),
+                            onClick = { onOpenSubject(subject.id) },
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Row(
@@ -293,15 +291,12 @@ fun LibraryScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(subject.colorHex).copy(alpha = 0.2f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = Color(subject.colorHex))
-                                    }
+                                    com.dryaqeen.app.presentation.theme.Medical3DIllustrationTile(
+                                        drawableRes = com.dryaqeen.app.presentation.theme.medical3DDrawableForSubject(subject.nameEn, subject.nameAr),
+                                        contentDescription = "رسم توضيحي لمادة ${subject.nameAr}",
+                                        size = 54.dp,
+                                        accent = Color(subject.colorHex),
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(subject.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         BidiMedicalText(
@@ -349,11 +344,10 @@ fun LibraryScreen(
                                     )
                                 }
 
-                                LinearProgressIndicator(
-                                    progress = { stats.averageProgressPercent / 100f },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
-                                    color = Color(subject.colorHex),
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                com.dryaqeen.app.presentation.theme.Pink3DProgressBar(
+                                    progress = stats.averageProgressPercent / 100f,
+                                    height = 8.dp,
+                                    accent = Color(subject.colorHex),
                                 )
 
                                 stats.lastLectureTitle?.let { lastTitle ->

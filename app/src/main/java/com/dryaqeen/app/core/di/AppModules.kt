@@ -61,6 +61,7 @@ object DatabaseModule {
     @Provides fun provideFlashcardDao(db: DrYaqeenDatabase): FlashcardDao = db.flashcardDao()
     @Provides fun provideDictionaryDao(db: DrYaqeenDatabase): DictionaryDao = db.dictionaryDao()
     @Provides fun provideAssistantDao(db: DrYaqeenDatabase): com.dryaqeen.app.core.database.AssistantDao = db.assistantDao()
+    @Provides fun provideSyncDao(db: DrYaqeenDatabase): com.dryaqeen.app.core.database.SyncDao = db.syncDao()
 }
 
 @Module

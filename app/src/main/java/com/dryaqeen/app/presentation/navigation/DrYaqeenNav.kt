@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.MenuBook
@@ -47,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -64,8 +67,10 @@ import androidx.navigation.navArgument
 import com.dryaqeen.app.core.common.AppResult
 import com.dryaqeen.app.core.document.IncomingFileEvent
 import com.dryaqeen.app.core.document.IncomingFileHandler
+import com.dryaqeen.app.domain.model.DisplayMode
 import com.dryaqeen.app.domain.model.Subject
 import com.dryaqeen.app.domain.repository.LibraryRepository
+import com.dryaqeen.app.presentation.cloud.CloudSyncScreen
 import com.dryaqeen.app.presentation.components.DrYaqeenLogo
 import com.dryaqeen.app.presentation.dashboard.DashboardScreen
 import com.dryaqeen.app.presentation.dictionary.DictionaryScreen
@@ -78,6 +83,7 @@ import com.dryaqeen.app.presentation.notebook.SummariesScreen
 import com.dryaqeen.app.presentation.planner.PlannerScreen
 import com.dryaqeen.app.presentation.reader.ReaderScreen
 import com.dryaqeen.app.presentation.settings.SettingsScreen
+import com.dryaqeen.app.presentation.spiritual.ZadYaqeenScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,6 +101,8 @@ sealed class Route(val path: String) {
     data object Planner : Route("planner?tab={tab}") {
         fun build(tab: Int = 0) = "planner?tab=$tab"
     }
+    data object ZadYaqeen : Route("zad_yaqeen")
+    data object CloudSync : Route("cloud_sync")
     data object Summaries : Route("summaries")
     data object Flashcards : Route("flashcards")
     data object Mcq : Route("mcq")
@@ -117,8 +125,10 @@ private val primaryItems = listOf(
     NavItem(Route.Dashboard.path, "dashboard", "الرئيسية", Icons.Rounded.Dashboard),
     NavItem(Route.Library.path, "library", "المكتبة", Icons.Rounded.LocalLibrary),
     NavItem(Route.Planner.build(0), "planner", "الجدول", Icons.Rounded.CalendarMonth),
-    NavItem(Route.Flashcards.path, "flashcards", "البطاقات", Icons.Rounded.Style),
+    NavItem(Route.ZadYaqeen.path, "zad_yaqeen", "زاد يقين", Icons.Rounded.AutoAwesome),
     NavItem(Route.Settings.path, "settings", "الإعدادات", Icons.Rounded.Settings),
+    NavItem(Route.CloudSync.path, "cloud_sync", "السحابة", Icons.Rounded.Cloud),
+    NavItem(Route.Flashcards.path, "flashcards", "البطاقات", Icons.Rounded.Style),
     NavItem(Route.Summaries.path, "summaries", "الملخصات", Icons.Rounded.Bookmark),
     NavItem(Route.Mcq.path, "mcq", "الأسئلة", Icons.Rounded.Quiz),
     NavItem(Route.Dictionary.path, "dictionary", "القاموس", Icons.Rounded.MenuBook),
@@ -161,35 +171,24 @@ class IncomingFileViewModel @Inject constructor(
             when (val res = libraryRepo.importDocumentFromUri(evt.uriString, subjectId, null)) {
                 is AppResult.Success -> {
                     handler.consume()
-                    _uiState.update {
-                        it.copy(isImporting = false, openDocumentId = res.value.id)
-                    }
+                    _uiState.update { it.copy(isImporting = false, openDocumentId = res.value.id) }
                 }
                 is AppResult.Error -> {
                     handler.consume()
-                    _uiState.update {
-                        it.copy(isImporting = false, errorMessage = res.messageAr)
-                    }
+                    _uiState.update { it.copy(isImporting = false, errorMessage = res.messageAr) }
                 }
             }
         }
     }
 
-    fun dismissIncoming() {
-        handler.consume()
-    }
-
-    fun clearOpenDocument() {
-        _uiState.update { it.copy(openDocumentId = null) }
-    }
-
-    fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
-    }
+    fun dismissIncoming() = handler.consume()
+    fun clearOpenDocument() = _uiState.update { it.copy(openDocumentId = null) }
+    fun clearError() = _uiState.update { it.copy(errorMessage = null) }
 }
 
 @Composable
 fun DrYaqeenAppScaffold(
+    displayMode: DisplayMode = DisplayMode.AUTO,
     incomingVm: IncomingFileViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
@@ -212,9 +211,13 @@ fun DrYaqeenAppScaffold(
         incomingVm.clearError()
     }
 
-    // Adaptive Tablet Navigation Rail (>= 600dp width) vs Phone Bottom Navigation Bar
+    // Real Dual-Device Experience: respects user's explicit Phone / Tablet / Auto choice live!
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val useRail = screenWidthDp >= 600
+    val useRail = when (displayMode) {
+        DisplayMode.AUTO -> screenWidthDp >= 600
+        DisplayMode.PHONE -> false
+        DisplayMode.TABLET -> true
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -222,6 +225,7 @@ fun DrYaqeenAppScaffold(
         bottomBar = {
             if (!useRail && !isReader) {
                 NavigationBar(
+                    modifier = Modifier.shadow(10.dp),
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
@@ -259,13 +263,14 @@ fun DrYaqeenAppScaffold(
         ) {
             if (useRail && !isReader) {
                 NavigationRail(
+                    modifier = Modifier.shadow(8.dp),
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     header = {
                         DrYaqeenLogo(compact = true, modifier = Modifier.padding(vertical = 10.dp))
                     },
                 ) {
-                    primaryItems.forEach { item ->
+                    primaryItems.take(9).forEach { item ->
                         val selected = currentRoute?.startsWith(item.matchPrefix) == true ||
                             (item.matchPrefix == "library" && isSubjectDetail)
                         NavigationRailItem(
@@ -302,6 +307,8 @@ fun DrYaqeenAppScaffold(
                             onOpenSubject = { subjId -> navController.navigate(Route.SubjectDetail.build(subjId)) },
                             onOpenReader = { docId, pageIdx -> navController.navigate(Route.Reader.build(docId, pageIdx)) },
                             onOpenPlanner = { tab -> navController.navigate(Route.Planner.build(tab)) { launchSingleTop = true } },
+                            onOpenZadYaqeen = { navController.navigate(Route.ZadYaqeen.path) { launchSingleTop = true } },
+                            onOpenCloudSync = { navController.navigate(Route.CloudSync.path) { launchSingleTop = true } },
                             onOpenSummaries = { navController.navigate(Route.Summaries.path) { launchSingleTop = true } },
                             onOpenFlashcards = { navController.navigate(Route.Flashcards.path) { launchSingleTop = true } },
                             onOpenMcq = { navController.navigate(Route.Mcq.path) { launchSingleTop = true } },
@@ -333,12 +340,18 @@ fun DrYaqeenAppScaffold(
                     ) { entry ->
                         PlannerScreen(initialTab = entry.arguments?.getInt("tab") ?: 0)
                     }
+                    composable(Route.ZadYaqeen.path) { ZadYaqeenScreen() }
+                    composable(Route.CloudSync.path) { CloudSyncScreen() }
                     composable(Route.Summaries.path) { SummariesScreen() }
                     composable(Route.Flashcards.path) { FlashcardsScreen() }
                     composable(Route.Mcq.path) { McqScreen() }
                     composable(Route.Dictionary.path) { DictionaryScreen() }
                     composable(Route.MedicalTools.path) { MedicalToolsScreen() }
-                    composable(Route.Settings.path) { SettingsScreen() }
+                    composable(Route.Settings.path) {
+                        SettingsScreen(
+                            onOpenCloudSync = { navController.navigate(Route.CloudSync.path) { launchSingleTop = true } },
+                        )
+                    }
                     composable(
                         route = Route.Reader.path,
                         arguments = listOf(
@@ -390,10 +403,7 @@ fun DrYaqeenAppScaffold(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = !incomingState.isImporting,
-                    onClick = { incomingVm.dismissIncoming() },
-                ) { Text("إلغاء") }
+                TextButton(enabled = !incomingState.isImporting, onClick = { incomingVm.dismissIncoming() }) { Text("إلغاء") }
             },
         )
     }
