@@ -13,7 +13,7 @@ import com.dryaqeen.app.domain.model.StylusTool
  * Enforces the Ink invariant 0f < epsilon <= size and highlighter alpha preservation.
  */
 object BrushFactory {
-    const val HIGHLIGHTER_ALPHA = 0.30f
+    const val HIGHLIGHTER_ALPHA = 0.32f
     const val PENCIL_ALPHA = 0.72f
 
     val pressurePenFamily: BrushFamily = StockBrushes.pressurePen()
@@ -45,7 +45,7 @@ object BrushFactory {
             )
             StylusTool.HIGHLIGHTER -> Brush.createWithComposeColor(
                 family = highlighterFamily,
-                color = color.copy(alpha = (opacityOverride ?: HIGHLIGHTER_ALPHA).coerceIn(0.12f, 0.55f)),
+                color = color.copy(alpha = StylusTouchPolicy.normalizeHighlighterAlpha(opacityOverride ?: HIGHLIGHTER_ALPHA)),
                 size = maxOf(safeSize * 2.8f, 16f).coerceAtMost(60f),
                 epsilon = 0.25f,
             )

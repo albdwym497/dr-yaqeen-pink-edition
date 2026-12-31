@@ -941,7 +941,7 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("حول التطبيق والخصوصية", style = MaterialTheme.typography.titleMedium)
-                    Text("Dr. Yaqeen — د. يقين · الإصدار 3.2.1 Tablet Ink Fix (Build 8)", style = MaterialTheme.typography.bodyMedium)
+                    Text("Dr. Yaqeen — د. يقين · الإصدار 3.3.0 Pure Canvas & Yaqeen Identity (Build 9)", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "تُحفظ ملفاتك وملاحظاتك ورسوماتك وتسجيلاتك محلياً داخل التطبيق وتبقى متاحة دون إنترنت ودون شرط ربط Gemini. مخرجات الذكاء الاصطناعي تعليمية فقط ولا تُعد تشخيصاً أو وصفة طبية.",
                         style = MaterialTheme.typography.bodySmall,

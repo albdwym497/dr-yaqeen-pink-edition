@@ -2,6 +2,7 @@ package com.dryaqeen.app.presentation.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -261,24 +262,29 @@ fun PinkSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            com.dryaqeen.app.presentation.theme.Floating3DOrb(size = 112.dp, accent = DustyRose, bobAmplitudePx = 7f) {
-                DrYaqeenEmblem(size = 86.dp)
-            }
+            BeatingHeartWithEcg(
+                reduceMotion = motion == com.dryaqeen.app.domain.model.MotionQuality.REDUCED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(142.dp),
+            )
             Text(
-                text = "د. يقين",
+                text = "الدكتورة يقين",
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = BidiTextUtils.isolateLtr("Dr. Yaqeen"),
+                text = BidiTextUtils.isolateLtr("Yaqeen"),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.2.sp,
+                letterSpacing = 2.4.sp,
             )
-            com.dryaqeen.app.presentation.theme.UltimateBadgePill(
-                text = BidiTextUtils.isolateLtr("Pink 3D Ultimate Edition"),
+            Text(
+                text = "«العلم برؤية، والإنسانية بقلب»",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             com.dryaqeen.app.presentation.theme.Pink3DCard(
                 glassmorphic = true,
                 elevationDp = 6.dp,
@@ -291,6 +297,160 @@ fun PinkSplashScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Refined medical identity hero rendering a softly glowing beating heart synchronized with
+ * a flowing ECG waveform line. Respects MotionQuality.REDUCED.
+ */
+@Composable
+private fun BeatingHeartWithEcg(
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val heartBeatScale: Float
+    val glowAlpha: Float
+    val ecgPhase: Float
+    if (reduceMotion) {
+        heartBeatScale = 1f
+        glowAlpha = 0.25f
+        ecgPhase = 1f
+    } else {
+        val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "yaqeen_heart_ecg")
+        heartBeatScale = infinite.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.09f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.keyframes {
+                    durationMillis = 1200
+                    0.94f at 0
+                    1.10f at 160
+                    0.98f at 300
+                    1.06f at 420
+                    0.94f at 660
+                    0.94f at 1200
+                },
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+            label = "heart_pulse",
+        ).value
+        glowAlpha = infinite.animateFloat(
+            initialValue = 0.16f,
+            targetValue = 0.42f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(600, easing = FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "heart_glow",
+        ).value
+        ecgPhase = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(1800, easing = androidx.compose.animation.core.LinearEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+            label = "ecg_sweep",
+        ).value
+    }
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        // Flowing ECG waveform behind the heart
+        Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
+            val w = size.width
+            val h = size.height
+            val midY = h * 0.56f
+            val ecgPath = Path().apply {
+                moveTo(0f, midY)
+                lineTo(w * 0.18f, midY)
+                lineTo(w * 0.23f, midY - h * 0.12f)
+                lineTo(w * 0.27f, midY)
+                lineTo(w * 0.34f, midY)
+                lineTo(w * 0.37f, midY + h * 0.15f)
+                lineTo(w * 0.42f, midY - h * 0.44f)
+                lineTo(w * 0.46f, midY + h * 0.26f)
+                lineTo(w * 0.50f, midY)
+                lineTo(w * 0.58f, midY)
+                lineTo(w * 0.63f, midY - h * 0.18f)
+                lineTo(w * 0.69f, midY)
+                lineTo(w * 0.80f, midY)
+                lineTo(w * 0.83f, midY - h * 0.10f)
+                lineTo(w * 0.86f, midY)
+                lineTo(w, midY)
+            }
+            // Subtle baseline trace
+            drawPath(
+                path = ecgPath,
+                color = DustyRose.copy(alpha = 0.20f),
+                style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            // Sweeping live luminous segment
+            val segStart = (ecgPhase * 1.25f - 0.25f).coerceIn(0f, 1f)
+            val segEnd = (ecgPhase * 1.25f).coerceIn(0f, 1f)
+            if (segEnd > segStart) {
+                val pm = androidx.compose.ui.graphics.PathMeasure()
+                pm.setPath(ecgPath, false)
+                val seg = Path()
+                pm.getSegment(pm.length * segStart, pm.length * segEnd, seg, true)
+                drawPath(
+                    path = seg,
+                    color = DeepRose.copy(alpha = 0.90f),
+                    style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
+
+        // Soft glowing beating heart emblem
+        Canvas(
+            modifier = Modifier
+                .size(110.dp)
+                .graphicsLayer {
+                    scaleX = heartBeatScale
+                    scaleY = heartBeatScale
+                },
+        ) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFEFA6C2).copy(alpha = glowAlpha),
+                        Color(0xFFD96B98).copy(alpha = glowAlpha * 0.35f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(cx, cy),
+                    radius = w * 0.55f,
+                ),
+            )
+            val heartPath = Path().apply {
+                moveTo(cx, h * 0.80f)
+                cubicTo(w * 0.14f, h * 0.54f, w * 0.12f, h * 0.20f, cx, h * 0.34f)
+                cubicTo(w * 0.88f, h * 0.20f, w * 0.86f, h * 0.54f, cx, h * 0.80f)
+                close()
+            }
+            drawPath(
+                path = heartPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFF08CB4),
+                        Color(0xFFD94E82),
+                        Color(0xFFB63A6D),
+                    ),
+                ),
+            )
+            // Soft highlight gleam for refined 3D depth
+            drawPath(
+                path = Path().apply {
+                    moveTo(w * 0.31f, h * 0.34f)
+                    cubicTo(w * 0.34f, h * 0.27f, w * 0.42f, h * 0.27f, w * 0.45f, h * 0.32f)
+                },
+                color = Color.White.copy(alpha = 0.55f),
+                style = Stroke(width = 4.2f, cap = StrokeCap.Round),
+            )
         }
     }
 }

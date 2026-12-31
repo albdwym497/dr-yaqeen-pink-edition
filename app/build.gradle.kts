@@ -38,8 +38,8 @@ android {
         applicationId = "com.dryaqeen.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 8
-        versionName = "3.2.1 Tablet Ink Fix"
+        versionCode = 9
+        versionName = "3.3.0 Pure Canvas & Yaqeen Identity"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

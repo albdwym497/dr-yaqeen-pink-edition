@@ -100,7 +100,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -255,14 +259,30 @@ fun ReaderScreen(
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("تكبير (+)") },
-                                onClick = { zoomScale = (zoomScale + 0.35f).coerceIn(1f, 3.5f) },
+                                text = { Text("تكبير (+) — ${(zoomScale * 100).roundToInt()}%") },
+                                onClick = {
+                                    zoomScale = (zoomScale + 0.25f).coerceIn(
+                                        com.dryaqeen.app.core.ink.StylusTouchPolicy.MIN_ZOOM,
+                                        com.dryaqeen.app.core.ink.StylusTouchPolicy.MAX_ZOOM,
+                                    )
+                                },
                             )
                             DropdownMenuItem(
-                                text = { Text("تصغير (-)") },
+                                text = { Text("تصغير (-) — ${(zoomScale * 100).roundToInt()}%") },
                                 onClick = {
-                                    zoomScale = (zoomScale - 0.35f).coerceIn(1f, 3.5f)
-                                    if (zoomScale <= 1.02f) panOffset = Offset.Zero
+                                    zoomScale = (zoomScale - 0.25f).coerceIn(
+                                        com.dryaqeen.app.core.ink.StylusTouchPolicy.MIN_ZOOM,
+                                        com.dryaqeen.app.core.ink.StylusTouchPolicy.MAX_ZOOM,
+                                    )
+                                    if (zoomScale <= 1.0f) panOffset = Offset.Zero
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("إعادة التكبير إلى 100%") },
+                                onClick = {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                    showViewMenu = false
                                 },
                             )
                             DropdownMenuItem(
@@ -648,17 +668,52 @@ fun ReaderScreen(
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
                             .pointerInput(state.inputPolicy, state.activeTool) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    zoomScale = (zoomScale * zoom).coerceIn(1f, 3.5f)
-                                    if (zoomScale > 1.02f) {
-                                        panOffset += pan
-                                    } else {
-                                        panOffset = Offset.Zero
+                                // Non-conflicting touch-only pan/zoom detector:
+                                // COMPLETELY ignores PointerType.Stylus so writing works at EVERY
+                                // zoom level (50%–350%) without gesture theft or canceled strokes!
+                                awaitEachGesture {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.isEmpty()) break
+
+                                        val hasStylus = pressed.any { it.type == PointerType.Stylus }
+                                        if (hasStylus && state.inputPolicy != InputPolicy.PAN_ONLY) {
+                                            // Stylus owns this gesture — never zoom/pan or consume!
+                                            continue
+                                        }
+
+                                        val allowTouchGesture =
+                                            pressed.size >= 2 ||
+                                                state.inputPolicy == InputPolicy.PAN_ONLY ||
+                                                state.inputPolicy == InputPolicy.STYLUS_DRAW_FINGER_PAN ||
+                                                state.activeTool == StylusTool.POINTER
+
+                                        if (!allowTouchGesture) continue
+
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        if (zoomChange != 1f || panChange != Offset.Zero) {
+                                            val nextZoom = (zoomScale * zoomChange).coerceIn(
+                                                com.dryaqeen.app.core.ink.StylusTouchPolicy.MIN_ZOOM,
+                                                com.dryaqeen.app.core.ink.StylusTouchPolicy.MAX_ZOOM,
+                                            )
+                                            zoomScale = nextZoom
+                                            panOffset = if (nextZoom > 0.55f) {
+                                                panOffset + panChange
+                                            } else {
+                                                Offset.Zero
+                                            }
+                                            if (pressed.size >= 2 || state.inputPolicy == InputPolicy.PAN_ONLY) {
+                                                pressed.forEach { it.consume() }
+                                            }
+                                        }
                                     }
                                 }
                             },
                     ) {
                         val bmp = state.currentPageBitmap
+                        val memoizedPageImage = remember(bmp) { bmp?.asImageBitmap() }
                         if (state.viewMode == ReadingViewMode.CONTINUOUS_VERTICAL) {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(12.dp),
@@ -696,21 +751,9 @@ fun ReaderScreen(
                                 }
                             }
                         } else {
-                            val isPageTransformed = com.dryaqeen.app.core.ink.StylusTouchPolicy.isPageTransformed(
-                                zoomScale = zoomScale,
-                                panX = panOffset.x,
-                                panY = panOffset.y,
-                                rotationDeg = state.pageRotationDeg,
-                            )
-                            val allowFrontBufferHere = com.dryaqeen.app.core.ink.StylusTouchPolicy.shouldUseFrontBuffer(
-                                renderMode = state.inkRenderMode,
-                                isTransformedOrScrollable = isPageTransformed,
-                            )
-                            val pageModifier = if (allowFrontBufferHere) {
-                                // Strictly NO graphicsLayer attached while optional front-buffer mode is active at 1x!
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
+                            // Always-mounted unified graphicsLayer — ZERO SurfaceView, ZERO layer swapping!
+                            Box(
+                                modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer(
                                         scaleX = zoomScale,
@@ -718,12 +761,11 @@ fun ReaderScreen(
                                         translationX = panOffset.x,
                                         translationY = panOffset.y,
                                         rotationZ = state.pageRotationDeg,
-                                    )
-                            }
-                            Box(modifier = pageModifier) {
-                                if (bmp != null) {
+                                    ),
+                            ) {
+                                if (memoizedPageImage != null) {
                                     Image(
-                                        bitmap = bmp.asImageBitmap(),
+                                        bitmap = memoizedPageImage,
                                         contentDescription = "صفحة المحاضرة",
                                         modifier = Modifier.fillMaxSize(),
                                         contentScale = if (state.fitWidthMode) ContentScale.FillWidth else ContentScale.Fit,
@@ -748,7 +790,7 @@ fun ReaderScreen(
                                     )
                                 }
 
-                                // AndroidX Ink 1.0.0 Surface (defaults to StableCanvasInkView — zero SurfaceView!)
+                                // Pure transparent Jetpack Compose Canvas overlay (zero SurfaceView / AndroidView / saveLayer)
                                 InkDrawingSurface(
                                     strokes = state.strokes,
                                     textureStore = viewModel.textureStore,
@@ -767,7 +809,7 @@ fun ReaderScreen(
                                     onLaserPoints = { pts -> viewModel.onLaserUpdate(pts) },
                                     onCanvasSizeChanged = { sz -> viewModel.updateCanvasSize(sz) },
                                     inkRenderMode = state.inkRenderMode,
-                                    isTransformedOrScrollable = isPageTransformed,
+                                    isTransformedOrScrollable = true,
                                 )
                             }
                         }
@@ -1033,11 +1075,21 @@ fun ReaderScreen(
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("الشفافية", style = MaterialTheme.typography.labelMedium)
+                                val isHl = state.activeTool == StylusTool.HIGHLIGHTER
+                                val displayOpacity = if (isHl) {
+                                    com.dryaqeen.app.core.ink.StylusTouchPolicy.normalizeHighlighterAlpha(state.brushOpacity)
+                                } else {
+                                    state.brushOpacity
+                                }
+                                Text("الشفافية ${(displayOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
                                 Slider(
-                                    value = state.brushOpacity,
+                                    value = displayOpacity,
                                     onValueChange = { viewModel.updateBrushSettings(opacity = it) },
-                                    valueRange = 0.2f..1f,
+                                    valueRange = if (isHl) {
+                                        com.dryaqeen.app.core.ink.StylusTouchPolicy.HIGHLIGHTER_MIN_ALPHA..com.dryaqeen.app.core.ink.StylusTouchPolicy.HIGHLIGHTER_MAX_ALPHA
+                                    } else {
+                                        0.2f..1f
+                                    },
                                     modifier = Modifier.weight(1f),
                                 )
                             }

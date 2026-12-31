@@ -105,12 +105,12 @@ enum class DisplayMode(val labelAr: String) {
 
 enum class InkRenderMode(val labelAr: String, val descriptionAr: String) {
     CANVAS_STABLE(
-        "Canvas المستقر (الافتراضي للتابلت)",
-        "يرسم الخط الجاري عبر View وCanvasStrokeRenderer مع requestUnbufferedDispatch وبدون SurfaceView لمنع تشوه الشاشة والخطوط الملونة أثناء الكتابة والتكبير.",
+        "Compose Canvas الشفاف (مفعّل)",
+        "طبقة رسم Jetpack Compose شفافة بالكامل بدون SurfaceView أو AndroidView أو saveLayer لمنع الشاشة السوداء والخطوط الملونة في جميع مستويات التكبير (50%–350%).",
     ),
     LOW_LATENCY_FRONT_BUFFER(
-        "الوضع المنخفض الكمون",
-        "يفعّل InProgressStrokes عند ثبات الصفحة فقط (يتحول تلقائياً لـ Canvas المستقر عند التكبير أو التدوير أو داخل الهامش الجانبي).",
+        "توافق التابلت الآمن (Compose Canvas)",
+        "تم تعطيل Front-Buffered SurfaceView لحماية الشاشة من السواد والتشوه، ويعمل هذا الوضع أيضاً بطبقة Compose Canvas الشفافة والمستقرة.",
     ),
 }
 

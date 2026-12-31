@@ -86,16 +86,77 @@ object StylusTouchPolicy {
         return wrapped
     }
 
+    const val MIN_ZOOM = 0.5f
+    const val MAX_ZOOM = 3.5f
+    const val HIGHLIGHTER_MIN_ALPHA = 0.30f
+    const val HIGHLIGHTER_MAX_ALPHA = 0.35f
+
+    /** Clamps highlighter stroke alpha strictly within the translucent [0.30, 0.35] range. */
+    fun normalizeHighlighterAlpha(rawAlpha: Float): Float {
+        if (!rawAlpha.isFinite()) return 0.32f
+        return rawAlpha.coerceIn(HIGHLIGHTER_MIN_ALPHA, HIGHLIGHTER_MAX_ALPHA)
+    }
+
     /**
-     * Central guardrail ensuring NO front-buffered SurfaceView (`InProgressStrokes`) EVER
-     * overlaps an active Compose `graphicsLayer` zoom/pan/rotation transform or scroll container.
-     *
-     * Default `CANVAS_STABLE` ALWAYS returns `false`.
+     * Converts screen-space pointer coordinates into original PDF page-local coordinates
+     * accounting for zoom scale (50%–350%), pan translation, and page rotation around center.
+     */
+    fun screenToPage(
+        screenX: Float,
+        screenY: Float,
+        viewWidth: Float,
+        viewHeight: Float,
+        zoomScale: Float,
+        panX: Float,
+        panY: Float,
+        rotationDeg: Float,
+    ): Pair<Float, Float> {
+        val safeZoom = zoomScale.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val cx = viewWidth * 0.5f
+        val cy = viewHeight * 0.5f
+        val dx = screenX - cx - panX
+        val dy = screenY - cy - panY
+        val rad = (-rotationDeg * PI / 180.0)
+        val cosA = kotlin.math.cos(rad).toFloat()
+        val sinA = kotlin.math.sin(rad).toFloat()
+        val unrotX = dx * cosA - dy * sinA
+        val unrotY = dx * sinA + dy * cosA
+        return (unrotX / safeZoom + cx) to (unrotY / safeZoom + cy)
+    }
+
+    /** Forward transform matching Compose `graphicsLayer` (used in coordinate round-trip tests). */
+    fun pageToScreen(
+        pageX: Float,
+        pageY: Float,
+        viewWidth: Float,
+        viewHeight: Float,
+        zoomScale: Float,
+        panX: Float,
+        panY: Float,
+        rotationDeg: Float,
+    ): Pair<Float, Float> {
+        val safeZoom = zoomScale.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val cx = viewWidth * 0.5f
+        val cy = viewHeight * 0.5f
+        val sx = (pageX - cx) * safeZoom
+        val sy = (pageY - cy) * safeZoom
+        val rad = (rotationDeg * PI / 180.0)
+        val cosA = kotlin.math.cos(rad).toFloat()
+        val sinA = kotlin.math.sin(rad).toFloat()
+        val rx = sx * cosA - sy * sinA
+        val ry = sx * sinA + sy * cosA
+        return (rx + cx + panX) to (ry + cy + panY)
+    }
+
+    /**
+     * Pure transparent Compose Canvas is ALWAYS used for drawing above PDF pages.
+     * Front-buffered SurfaceView / InProgressStrokesView is completely disabled to eliminate
+     * opaque black overlays, vertical colored lines, and GPU zoom conflicts permanently.
      */
     fun shouldUseFrontBuffer(
         renderMode: InkRenderMode,
         isTransformedOrScrollable: Boolean,
-    ): Boolean = renderMode == InkRenderMode.LOW_LATENCY_FRONT_BUFFER && !isTransformedOrScrollable
+    ): Boolean = false
 
     /** True when the reader page has any zoom, pan, or rotation transform applied. */
     fun isPageTransformed(
@@ -103,7 +164,7 @@ object StylusTouchPolicy {
         panX: Float,
         panY: Float,
         rotationDeg: Float,
-    ): Boolean = zoomScale > 1.01f ||
+    ): Boolean = kotlin.math.abs(zoomScale - 1f) > 0.01f ||
         kotlin.math.abs(panX) > 1f ||
         kotlin.math.abs(panY) > 1f ||
         kotlin.math.abs(rotationDeg % 360f) > 0.5f
