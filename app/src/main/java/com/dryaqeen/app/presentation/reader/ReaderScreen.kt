@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -184,7 +186,7 @@ fun ReaderScreen(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { viewModel.flushReadingSessionAndLeave(onBack) }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -195,11 +197,25 @@ fun ReaderScreen(
                         )
                         if (state.pages.isNotEmpty()) {
                             Text(
-                                text = "صفحة ${state.currentPageIndex + 1} من ${state.pages.size} · ${state.viewMode.labelAr}",
+                                text = "صفحة ${state.currentPageIndex + 1} من ${state.pages.size} · ${state.lectureStatus.labelAr}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (state.lectureStatus == com.dryaqeen.app.domain.model.LectureStatus.COMPLETED) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
+                    }
+
+                    // Explicit lecture completion toggle (never auto-completed just by opening)
+                    IconButton(onClick = { viewModel.toggleLectureCompleted() }) {
+                        val done = state.lectureStatus == com.dryaqeen.app.domain.model.LectureStatus.COMPLETED
+                        Icon(
+                            if (done) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+                            contentDescription = if (done) "مكتملة" else "تحديد كمكتملة",
+                            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     // Page navigation stepper

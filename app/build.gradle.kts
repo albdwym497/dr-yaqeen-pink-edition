@@ -38,8 +38,8 @@ android {
         applicationId = "com.dryaqeen.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0 Pink Edition"
+        versionCode = 3
+        versionName = "1.1.0 Pink Edition Final"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

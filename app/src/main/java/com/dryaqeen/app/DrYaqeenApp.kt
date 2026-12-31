@@ -4,8 +4,11 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.dryaqeen.app.core.database.AcademicYearEntity
+import com.dryaqeen.app.core.database.AssistantDao
 import com.dryaqeen.app.core.database.DictionaryDao
 import com.dryaqeen.app.core.database.LibraryDao
+import com.dryaqeen.app.core.database.SemesterEntity
+import com.dryaqeen.app.data.local.InitialAssistantSeedData
 import com.dryaqeen.app.data.local.InitialSeedData
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +19,8 @@ import javax.inject.Inject
 
 /**
  * Application entry point configuring Hilt DI, WorkManager worker factory,
- * and idempotent first-launch seeding of default medical subjects and offline dictionary.
+ * and idempotent seeding of subjects, verified dictionary, authentic adhkar,
+ * personalized welcome messages, and achievements.
  */
 @HiltAndroidApp
 class DrYaqeenApp : Application(), Configuration.Provider {
@@ -24,6 +28,7 @@ class DrYaqeenApp : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var libraryDao: LibraryDao
     @Inject lateinit var dictionaryDao: DictionaryDao
+    @Inject lateinit var assistantDao: AssistantDao
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -48,12 +53,22 @@ class DrYaqeenApp : Application(), Configuration.Provider {
                     sortOrder = 1,
                 ),
             )
+            assistantDao.insertSemester(SemesterEntity(yearId = yearId, name = "الفصل الدراسي الأول", isActive = true))
             InitialSeedData.defaultSubjects(yearId).forEach { subject ->
                 libraryDao.insertSubject(subject)
             }
         }
         if (dictionaryDao.count() == 0) {
             dictionaryDao.upsertAll(InitialSeedData.initialDictionary())
+        }
+        if (assistantDao.countAdhkar() == 0) {
+            assistantDao.insertAdhkar(InitialAssistantSeedData.defaultAdhkar())
+        }
+        if (assistantDao.countWelcomeMessages() == 0) {
+            assistantDao.insertWelcomeMessages(InitialAssistantSeedData.defaultWelcomeMessages())
+        }
+        if (assistantDao.countAchievements() == 0) {
+            assistantDao.insertAchievements(InitialAssistantSeedData.defaultAchievements())
         }
     }
 }

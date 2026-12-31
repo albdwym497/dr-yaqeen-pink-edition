@@ -60,6 +60,7 @@ object DatabaseModule {
     @Provides fun provideAiDao(db: DrYaqeenDatabase): AiDao = db.aiDao()
     @Provides fun provideFlashcardDao(db: DrYaqeenDatabase): FlashcardDao = db.flashcardDao()
     @Provides fun provideDictionaryDao(db: DrYaqeenDatabase): DictionaryDao = db.dictionaryDao()
+    @Provides fun provideAssistantDao(db: DrYaqeenDatabase): com.dryaqeen.app.core.database.AssistantDao = db.assistantDao()
 }
 
 @Module
@@ -110,4 +111,5 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindAi(impl: AiRepositoryImpl): AiRepository
     @Binds @Singleton abstract fun bindFlashcards(impl: FlashcardRepositoryImpl): FlashcardRepository
     @Binds @Singleton abstract fun bindDictionary(impl: DictionaryRepositoryImpl): DictionaryRepository
+    @Binds @Singleton abstract fun bindAssistant(impl: com.dryaqeen.app.data.repository.AssistantRepositoryImpl): com.dryaqeen.app.domain.repository.AssistantRepository
 }

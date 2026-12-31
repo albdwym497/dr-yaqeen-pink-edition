@@ -7,10 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,13 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -38,16 +42,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,80 +75,75 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dryaqeen.app.domain.model.DocumentItem
+import com.dryaqeen.app.domain.model.LectureStatus
+import com.dryaqeen.app.domain.model.Subject
 import com.dryaqeen.app.presentation.components.BidiMedicalText
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(
     onOpenReader: (Long, Int) -> Unit,
+    onOpenSubject: (Long) -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     var showAddSubject by remember { mutableStateOf(false) }
-    var showAddFolder by remember { mutableStateOf(false) }
+    var showAddSemester by remember { mutableStateOf(false) }
+    var showImportTargetPicker by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<String?>(null) }
     var moveTargetDoc by remember { mutableStateOf<DocumentItem?>(null) }
+    var editSubject by remember { mutableStateOf<Subject?>(null) }
 
+    // Universal "*/*" SAF picker ensures Android OEM file managers NEVER hide .doc/.ppt/.pdf/Downloads files.
+    // Magic-byte sniffing inside DocumentProcessor validates format strictly after copying.
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            viewModel.importUri(uri.toString())
+            pendingImportUri = uri.toString()
+            showImportTargetPicker = true
         }
     }
 
-    LaunchedEffect(state.statusMessage) {
-        state.statusMessage?.let {
-            snackbar.showSnackbar(it)
-            viewModel.clearMessage()
+    LaunchedEffect(state.statusMessage, state.lastImportedDocId) {
+        val msg = state.statusMessage ?: return@LaunchedEffect
+        val docId = state.lastImportedDocId
+        val result = snackbar.showSnackbar(
+            message = msg,
+            actionLabel = if (docId != null) "فتح الآن" else null,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed && docId != null) {
+            viewModel.clearLastImportedDoc()
+            onOpenReader(docId, 0)
+        } else {
+            viewModel.clearLastImportedDoc()
         }
+        viewModel.clearMessage()
     }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Top Header & SAF Import
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text("المكتبة الطبية", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "PDF · DOCX · PPTX · TXT · PNG/JPG — مع فهرسة وبحث محلي دون إنترنت",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showAddSubject = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("مادة جديدة")
-                    }
-                    if (state.selectedSubjectId != null) {
-                        OutlinedButton(onClick = { showAddFolder = true }) {
-                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("مجلد")
-                        }
-                    }
+            // Responsive Header (FlowRow prevents button clipping on narrow phone screens)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("المكتبة الطبية الذكية", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "السنة ← الفصل ← المادة ← محاضرات وشيتات وملاحظات مستقلة لكل مادة",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Button(
                         enabled = !state.isImporting,
-                        onClick = {
-                            filePicker.launch(
-                                arrayOf(
-                                    "application/pdf",
-                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                    "text/plain",
-                                    "image/*",
-                                ),
-                            )
-                        },
+                        onClick = { filePicker.launch(arrayOf("*/*")) },
                     ) {
                         if (state.isImporting) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
@@ -147,7 +151,50 @@ fun LibraryScreen(
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
-                        Text("استيراد ملف")
+                        Text("استيراد ملف من الهاتف")
+                    }
+                    OutlinedButton(onClick = { showAddSubject = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("مادة جديدة")
+                    }
+                    OutlinedButton(onClick = { showAddSemester = true }) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("فصل جديد")
+                    }
+                }
+            }
+
+            // Academic Year & Semesters pill row
+            if (state.years.isNotEmpty() || state.semesters.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.years.firstOrNull()?.let { yr ->
+                        item {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Text(
+                                    text = yr.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                    items(state.semesters, key = { it.id }) { sem ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Text(
+                                text = sem.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -156,7 +203,7 @@ fun LibraryScreen(
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = { viewModel.onSearchQueryChange(it) },
-                placeholder = { Text("ابحثي داخل ملفات PDF وDOCX وPPTX والملاحظات دون إنترنت…") },
+                placeholder = { Text("ابحثي في كل المواد والملفات (PDF/Word/PPT/TXT) دون إنترنت…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -176,9 +223,9 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         if (state.searchResults.isEmpty()) {
-                            Text("لم يُعثر على نتائج مطابقة في المحتوى المفهرس.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("لم يُعثر على نتائج مطابقة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
-                            state.searchResults.take(10).forEach { hit ->
+                            state.searchResults.take(8).forEach { hit ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -187,7 +234,6 @@ fun LibraryScreen(
                                             if (hit.documentId > 0) onOpenReader(hit.documentId, hit.pageIndex)
                                         }
                                         .padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         BidiMedicalText(
@@ -209,68 +255,128 @@ fun LibraryScreen(
                 }
             }
 
-            // Subjects Filter Chips
+            // Library Mode Filter Chips
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
+                items(LibraryFilterMode.entries) { mode ->
                     FilterChip(
-                        selected = state.selectedSubjectId == null && !state.favoritesOnly,
-                        onClick = { viewModel.selectSubject(null) },
-                        label = { Text("الكل") },
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = state.favoritesOnly,
-                        onClick = { viewModel.toggleFavoritesFilter() },
-                        label = { Text("المفضلة") },
-                        leadingIcon = { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    )
-                }
-                items(state.subjects, key = { it.id }) { subject ->
-                    FilterChip(
-                        selected = state.selectedSubjectId == subject.id,
-                        onClick = { viewModel.selectSubject(subject.id) },
-                        label = { Text(subject.nameAr) },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(subject.colorHex)),
-                            )
-                        },
+                        selected = state.filterMode == mode,
+                        onClick = { viewModel.setFilterMode(mode) },
+                        label = { Text(mode.labelAr) },
                     )
                 }
             }
 
-            // Folders row if subject selected
-            if (state.folders.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = state.selectedFolderId == null,
-                            onClick = { viewModel.selectFolder(null) },
-                            label = { Text("كل المجلدات") },
-                        )
-                    }
-                    items(state.folders, key = { it.id }) { folder ->
-                        FilterChip(
-                            selected = state.selectedFolderId == folder.id,
-                            onClick = { viewModel.selectFolder(folder.id) },
-                            label = { Text(folder.name) },
-                            leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
+            // Main Content
+            if (state.filterMode == LibraryFilterMode.SUBJECTS) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(state.subjects, key = { it.id }) { subject ->
+                        val stats = state.subjectStats[subject.id] ?: SubjectSummaryStats()
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenSubject(subject.id) },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(subject.colorHex).copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = Color(subject.colorHex))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(subject.nameAr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        BidiMedicalText(
+                                            text = subject.nameEn,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Box {
+                                        IconButton(onClick = { menuOpen = true }) {
+                                            Icon(Icons.Rounded.MoreVert, contentDescription = "خيارات المادة")
+                                        }
+                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("تعديل الاسم") },
+                                                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    editSubject = subject
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("حذف المادة") },
+                                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    viewModel.deleteSubject(subject.id)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    StatPill(Icons.Rounded.Description, "${stats.documentCount} ملف")
+                                    StatPill(Icons.Rounded.NoteAlt, "${stats.notesCount} ملاحظة")
+                                    Text(
+                                        "مكتمل: ${stats.completedCount}/${stats.documentCount}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+
+                                LinearProgressIndicator(
+                                    progress = { stats.averageProgressPercent / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = Color(subject.colorHex),
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+
+                                stats.lastLectureTitle?.let { lastTitle ->
+                                    Text(
+                                        text = "آخر محاضرة: $lastTitle (ص ${stats.lastLecturePage + 1})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            // Documents List
-            if (state.documents.isEmpty()) {
+            } else if (state.documents.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("لا توجد مستندات في هذا القسم.", style = MaterialTheme.typography.titleMedium)
-                        Text("اضغطي «استيراد ملف» لإضافة محاضرة PDF أو Word أو PowerPoint أو صورة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("لا توجد مستندات في هذا القسم بعد.", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "اضغطي «استيراد ملف من الهاتف» لإضافة PDF أو Word أو PowerPoint أو TXT أو صورة،\nأو افتحي الملف مباشرة من مدير الملفات واختر «د. يقين».",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             } else {
@@ -280,10 +386,12 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(state.documents, key = { it.id }) { doc ->
+                        val prog = state.progressMap[doc.id]
+                        val subjectName = state.subjects.firstOrNull { it.id == doc.subjectId }?.nameAr ?: ""
                         OutlinedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenReader(doc.id, doc.lastReadPage) },
+                                .clickable { onOpenReader(doc.id, prog?.lastPageIndex ?: doc.lastReadPage) },
                             shape = RoundedCornerShape(16.dp),
                         ) {
                             Row(
@@ -308,7 +416,7 @@ fun LibraryScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     BidiMedicalText(text = doc.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                     Text(
-                                        "${doc.pageCount} صفحة · آخر قراءة: ص ${doc.lastReadPage + 1}",
+                                        "$subjectName · ${doc.pageCount} صفحة · ${prog?.status?.labelAr ?: LectureStatus.NOT_STARTED.labelAr}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -336,6 +444,46 @@ fun LibraryScreen(
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 
+    // Subject picker after selecting a file from phone storage
+    if (showImportTargetPicker && pendingImportUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showImportTargetPicker = false
+                pendingImportUri = null
+            },
+            title = { Text("اختاري المادة لحفظ الملف") },
+            text = {
+                LazyColumn(modifier = Modifier.height(260.dp)) {
+                    items(state.subjects, key = { it.id }) { subj ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val uri = pendingImportUri ?: return@clickable
+                                    showImportTargetPicker = false
+                                    pendingImportUri = null
+                                    viewModel.importUri(uri, targetSubjectId = subj.id)
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(subj.colorHex)))
+                            Text("${subj.nameAr} (${subj.nameEn})", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImportTargetPicker = false
+                    pendingImportUri = null
+                }) { Text("إلغاء") }
+            },
+        )
+    }
+
     if (showAddSubject) {
         var arName by remember { mutableStateOf("") }
         var enName by remember { mutableStateOf("") }
@@ -358,21 +506,43 @@ fun LibraryScreen(
         )
     }
 
-    if (showAddFolder) {
-        var folderName by remember { mutableStateOf("") }
+    editSubject?.let { subj ->
+        var arName by remember { mutableStateOf(subj.nameAr) }
+        var enName by remember { mutableStateOf(subj.nameEn) }
         AlertDialog(
-            onDismissRequest = { showAddFolder = false },
-            title = { Text("إضافة مجلد جديد") },
+            onDismissRequest = { editSubject = null },
+            title = { Text("تعديل اسم المادة") },
             text = {
-                OutlinedTextField(value = folderName, onValueChange = { folderName = it }, label = { Text("اسم المجلد (محاضرات / مراجع / ملخصات)") })
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = arName, onValueChange = { arName = it }, label = { Text("الاسم بالعربية") })
+                    OutlinedTextField(value = enName, onValueChange = { enName = it }, label = { Text("الاسم بالإنجليزية") })
+                }
             },
             confirmButton = {
                 Button(onClick = {
-                    viewModel.addFolder(folderName)
-                    showAddFolder = false
-                }) { Text("إنشاء") }
+                    viewModel.renameSubject(subj.id, arName, enName)
+                    editSubject = null
+                }) { Text("حفظ") }
             },
-            dismissButton = { TextButton(onClick = { showAddFolder = false }) { Text("إلغاء") } },
+            dismissButton = { TextButton(onClick = { editSubject = null }) { Text("إلغاء") } },
+        )
+    }
+
+    if (showAddSemester) {
+        var semName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddSemester = false },
+            title = { Text("إضافة فصل دراسي") },
+            text = {
+                OutlinedTextField(value = semName, onValueChange = { semName = it }, label = { Text("مثال: الفصل الدراسي الثاني") })
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.addSemester(semName)
+                    showAddSemester = false
+                }) { Text("إضافة") }
+            },
+            dismissButton = { TextButton(onClick = { showAddSemester = false }) { Text("إلغاء") } },
         )
     }
 
@@ -399,5 +569,13 @@ fun LibraryScreen(
             },
             confirmButton = { TextButton(onClick = { moveTargetDoc = null }) { Text("إلغاء") } },
         )
+    }
+}
+
+@Composable
+private fun StatPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

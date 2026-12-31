@@ -69,9 +69,15 @@ private data class BackupSnapshot(
     val documentsCount: Int,
     val summariesCount: Int,
     val flashcardsCount: Int,
+    val subjectNotesCount: Int = 0,
+    val dailyTasksCount: Int = 0,
+    val favoriteAdhkarCount: Int = 0,
     val note: String = "لا يتضمن النسخ الاحتياطي مفتاح Gemini API لحماية الأمان.",
     val summaries: List<BackupSummary>,
     val flashcards: List<BackupCard>,
+    val subjectNotes: List<BackupNote> = emptyList(),
+    val dailyTasks: List<BackupTask> = emptyList(),
+    val favoriteAdhkar: List<BackupDhikr> = emptyList(),
 )
 
 @Serializable
@@ -80,6 +86,15 @@ private data class BackupSummary(val title: String, val excerpt: String, val exp
 @Serializable
 private data class BackupCard(val topic: String, val front: String, val back: String)
 
+@Serializable
+private data class BackupNote(val subjectId: Long, val title: String, val body: String, val pageNumber: Int?)
+
+@Serializable
+private data class BackupTask(val title: String, val dueEpochDay: Long, val isCompleted: Boolean)
+
+@Serializable
+private data class BackupDhikr(val category: String, val text: String, val source: String)
+
 @Singleton
 class SettingsRepositoryImpl @Inject constructor(
     private val preferences: UserPreferencesDataStore,
@@ -87,6 +102,7 @@ class SettingsRepositoryImpl @Inject constructor(
     private val libraryDao: LibraryDao,
     private val aiDao: AiDao,
     private val flashcardDao: FlashcardDao,
+    private val assistantDao: com.dryaqeen.app.core.database.AssistantDao,
     private val storage: FileStorageManager,
     private val dispatchers: AppDispatchers,
 ) : SettingsRepository {
@@ -119,16 +135,25 @@ class SettingsRepositoryImpl @Inject constructor(
             val docs = libraryDao.getAllDocumentsOnce()
             val summaries = aiDao.getAllSummariesOnce()
             val cards = flashcardDao.getAllCardsOnce()
+            val notes = assistantDao.getAllNotesOnce()
+            val tasks = assistantDao.getAllTasksOnce()
+            val favAdhkar = assistantDao.getFavoriteAdhkarOnce()
             val snapshot = BackupSnapshot(
                 exportedAt = System.currentTimeMillis(),
                 subjectsCount = subjects.size,
                 documentsCount = docs.size,
                 summariesCount = summaries.size,
                 flashcardsCount = cards.size,
+                subjectNotesCount = notes.size,
+                dailyTasksCount = tasks.size,
+                favoriteAdhkarCount = favAdhkar.size,
                 summaries = summaries.map {
                     BackupSummary(it.title, it.selectedExcerpt, it.explanationBody, it.clinicalCorrelation, "${it.documentTitle} p.${it.pageNumber}")
                 },
                 flashcards = cards.map { BackupCard(it.topic, it.front, it.back) },
+                subjectNotes = notes.map { BackupNote(it.subjectId, it.title, it.bodyText, it.pageNumber) },
+                dailyTasks = tasks.map { BackupTask(it.title, it.dueEpochDay, it.isCompleted) },
+                favoriteAdhkar = favAdhkar.map { BackupDhikr(it.category, it.arabicText, it.sourceCitation) },
             )
             val file = storage.newBackupFile()
             file.writeText(Json { prettyPrint = true }.encodeToString(snapshot), Charsets.UTF_8)

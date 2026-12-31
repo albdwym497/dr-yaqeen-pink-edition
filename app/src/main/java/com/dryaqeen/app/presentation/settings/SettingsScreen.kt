@@ -1,5 +1,9 @@
 package com.dryaqeen.app.presentation.settings
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,10 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -47,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -56,11 +63,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.dryaqeen.app.core.common.AppResult
 import com.dryaqeen.app.core.common.BidiTextUtils
+import com.dryaqeen.app.core.notifications.ReminderScheduler
 import com.dryaqeen.app.domain.model.AiConnectionMode
 import com.dryaqeen.app.domain.model.InputPolicy
+import com.dryaqeen.app.domain.model.MessageSlot
 import com.dryaqeen.app.domain.model.ThemeMode
 import com.dryaqeen.app.domain.model.UserSettings
+import com.dryaqeen.app.domain.model.WelcomeMessage
 import com.dryaqeen.app.domain.repository.AiRepository
+import com.dryaqeen.app.domain.repository.AssistantRepository
 import com.dryaqeen.app.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +83,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
+    val welcomeMessages: List<WelcomeMessage> = emptyList(),
     val hasStoredKey: Boolean = false,
     val connectionStatus: String = "لم يتم الاختبار بعد",
     val connectionOk: Boolean? = null,
@@ -84,6 +96,7 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val aiRepo: AiRepository,
+    private val assistantRepo: AssistantRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -92,6 +105,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepo.userSettings.collect { s ->
                 _uiState.update { it.copy(settings = s) }
+            }
+        }
+        viewModelScope.launch {
+            assistantRepo.observeWelcomeMessages().collect { msgs ->
+                _uiState.update { it.copy(welcomeMessages = msgs) }
             }
         }
         viewModelScope.launch {
@@ -108,6 +126,19 @@ class SettingsViewModel @Inject constructor(
     fun updateSettings(transform: (UserSettings) -> UserSettings) {
         val next = transform(_uiState.value.settings)
         viewModelScope.launch { settingsRepo.updateSettings(next) }
+    }
+
+    fun addWelcomeMessage(slot: MessageSlot, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch { assistantRepo.saveWelcomeMessage(slot, text, enabled = true, isCustom = true) }
+    }
+
+    fun toggleWelcomeMessage(msg: WelcomeMessage) {
+        viewModelScope.launch { assistantRepo.toggleWelcomeMessage(msg) }
+    }
+
+    fun deleteWelcomeMessage(id: Long) {
+        viewModelScope.launch { assistantRepo.deleteWelcomeMessage(id) }
     }
 
     fun saveApiKey(raw: String) {
@@ -165,10 +196,32 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var keyInput by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var modelInput by remember(state.settings.aiModel) { mutableStateOf(state.settings.aiModel) }
     var proxyInput by remember(state.settings.proxyBaseUrl) { mutableStateOf(state.settings.proxyBaseUrl) }
+    var customMsgText by remember { mutableStateOf("") }
+    var customMsgSlot by remember { mutableStateOf(MessageSlot.MORNING) }
+    var pendingReminderKind by remember { mutableStateOf<String?>(null) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            when (pendingReminderKind) {
+                "study" -> {
+                    viewModel.updateSettings { it.copy(studyRemindersEnabled = true) }
+                    ReminderScheduler.syncStudyReminders(context, true)
+                }
+                "adhkar" -> {
+                    viewModel.updateSettings { it.copy(adhkarRemindersEnabled = true) }
+                    ReminderScheduler.syncAdhkarReminders(context, true)
+                }
+            }
+        }
+        pendingReminderKind = null
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -196,7 +249,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
                     ) {
                         Text(
-                            BidiTextUtils.isolateLtr("v1.0.0 Pink Edition"),
+                            BidiTextUtils.isolateLtr("v1.1.0 Pink Final"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -235,6 +288,106 @@ fun SettingsScreen(
                         onValueChange = { v -> viewModel.updateSettings { it.copy(nightModeIntensity = v) } },
                         valueRange = 0.35f..1f,
                     )
+                }
+            }
+        }
+
+        // Personal Assistant: Reminders, Welcome Messages & Pomodoro
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("المساعد الشخصي والتذكيرات", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("إظهار رسائل الترحيب والتشجيع")
+                        Switch(
+                            checked = state.settings.welcomeMessagesEnabled,
+                            onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(welcomeMessagesEnabled = enabled) } },
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("تذكيرات الدراسة والمراجعة")
+                            Text("إشعارات هادئة كل 8 ساعات عند وجود مهام متبقية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = state.settings.studyRemindersEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    pendingReminderKind = "study"
+                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.updateSettings { it.copy(studyRemindersEnabled = enabled) }
+                                    ReminderScheduler.syncStudyReminders(context, enabled)
+                                }
+                            },
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("إشعارات «زاد يومك» (أذكار موثّقة)")
+                            Text("تذكير يومي بآية أو ذكر صحيح مع مصدره", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = state.settings.adhkarRemindersEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    pendingReminderKind = "adhkar"
+                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.updateSettings { it.copy(adhkarRemindersEnabled = enabled) }
+                                    ReminderScheduler.syncAdhkarReminders(context, enabled)
+                                }
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    Text("مؤقت Pomodoro الافتراضي: تركيز ${state.settings.pomodoroFocusMinutes} د / استراحة ${state.settings.pomodoroBreakMinutes} د", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = state.settings.pomodoroFocusMinutes.toFloat(),
+                        onValueChange = { v -> viewModel.updateSettings { it.copy(pomodoroFocusMinutes = v.toInt()) } },
+                        valueRange = 15f..60f,
+                    )
+                    HorizontalDivider()
+                    Text("تخصيص رسائل الترحيب", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(MessageSlot.MORNING, MessageSlot.AFTERNOON, MessageSlot.EVENING, MessageSlot.BEDTIME, MessageSlot.LECTURE_COMPLETED).forEach { slot ->
+                            FilterChip(selected = customMsgSlot == slot, onClick = { customMsgSlot = slot }, label = { Text(slot.labelAr) })
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = customMsgText,
+                            onValueChange = { customMsgText = it },
+                            label = { Text("أضيفي رسالة جديدة…") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Button(onClick = {
+                            viewModel.addWelcomeMessage(customMsgSlot, customMsgText)
+                            customMsgText = ""
+                        }) { Icon(Icons.Rounded.Add, contentDescription = "إضافة") }
+                    }
+                    state.welcomeMessages.take(8).forEach { msg ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Switch(checked = msg.enabled, onCheckedChange = { viewModel.toggleWelcomeMessage(msg) })
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(msg.text, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                Text(msg.slot.labelAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (msg.isCustom) {
+                                IconButton(onClick = { viewModel.deleteWelcomeMessage(msg.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "حذف الرسالة", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -388,6 +541,11 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("النسخ الاحتياطي المحلي (دون المفاتيح السرية)", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "يشمل الملخصات والبطاقات وملاحظات المواد والمهام اليومية والأذكار المفضلة.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Button(onClick = { viewModel.exportBackup() }) {
                         Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

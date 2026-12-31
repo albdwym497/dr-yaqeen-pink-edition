@@ -103,6 +103,11 @@ data class UserSettings(
     val preferredLanguage: String = "ar",
     val defaultBrushColor: Long = 0xFF49313DL,
     val defaultBrushSize: Float = 4.5f,
+    val welcomeMessagesEnabled: Boolean = true,
+    val adhkarRemindersEnabled: Boolean = false,
+    val studyRemindersEnabled: Boolean = false,
+    val pomodoroFocusMinutes: Int = 25,
+    val pomodoroBreakMinutes: Int = 5,
 )
 
 data class AcademicYear(

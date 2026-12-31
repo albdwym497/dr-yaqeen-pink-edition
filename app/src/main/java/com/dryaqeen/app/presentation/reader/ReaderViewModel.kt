@@ -43,6 +43,8 @@ import com.dryaqeen.app.domain.model.DocumentType
 import com.dryaqeen.app.domain.model.EraserMode
 import com.dryaqeen.app.domain.model.InkStrokeRecord
 import com.dryaqeen.app.domain.model.InputPolicy
+import com.dryaqeen.app.domain.model.LectureStatus
+import com.dryaqeen.app.domain.model.MessageSlot
 import com.dryaqeen.app.domain.model.NightModePreset
 import com.dryaqeen.app.domain.model.ReadingViewMode
 import com.dryaqeen.app.domain.model.SideMarginConfig
@@ -50,6 +52,7 @@ import com.dryaqeen.app.domain.model.SideMarginStyle
 import com.dryaqeen.app.domain.model.StylusTool
 import com.dryaqeen.app.domain.model.SummaryNote
 import com.dryaqeen.app.domain.repository.AiRepository
+import com.dryaqeen.app.domain.repository.AssistantRepository
 import com.dryaqeen.app.domain.repository.LibraryRepository
 import com.dryaqeen.app.domain.repository.ReaderRepository
 import com.dryaqeen.app.domain.repository.SettingsRepository
@@ -128,6 +131,7 @@ data class ReaderUiState(
     val isAiLoading: Boolean = false,
     val activeExplanation: AiExplanation? = null,
     val statusMessage: String? = null,
+    val lectureStatus: LectureStatus = LectureStatus.NOT_STARTED,
 )
 
 @HiltViewModel
@@ -137,6 +141,7 @@ class ReaderViewModel @Inject constructor(
     private val libraryRepo: LibraryRepository,
     private val aiRepo: AiRepository,
     private val settingsRepo: SettingsRepository,
+    private val assistantRepo: AssistantRepository,
     private val pdfEngine: PdfEngine,
     private val ocrEngine: OcrEngine,
     private val recorder: LectureAudioRecorder,
@@ -147,6 +152,8 @@ class ReaderViewModel @Inject constructor(
 
     private val documentId: Long = savedStateHandle.get<Long>("documentId") ?: 0L
     private val initialPageArg: Int = savedStateHandle.get<Int>("pageIndex") ?: -1
+    private var sessionStartMs: Long = System.currentTimeMillis()
+    private var lastFlushedMs: Long = System.currentTimeMillis()
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
@@ -217,23 +224,92 @@ class ReaderViewModel @Inject constructor(
         }
         val pages = readerRepo.getPages(documentId)
         libraryRepo.recordRecentOpen(documentId)
+        sessionStartMs = System.currentTimeMillis()
+        lastFlushedMs = sessionStartMs
+        val existingProgress = assistantRepo.getProgress(documentId)
         val targetPage = when {
             initialPageArg in pages.indices -> initialPageArg
+            existingProgress != null && existingProgress.lastPageIndex in pages.indices -> existingProgress.lastPageIndex
             doc.lastReadPage in pages.indices -> doc.lastReadPage
             else -> 0
         }
-        _uiState.update { it.copy(document = doc, pages = pages, currentPageIndex = targetPage, isLoading = false) }
+        assistantRepo.recordPageVisit(documentId, doc.subjectId, targetPage, pages.size.coerceAtLeast(1))
+        _uiState.update {
+            it.copy(
+                document = doc,
+                pages = pages,
+                currentPageIndex = targetPage,
+                lectureStatus = existingProgress?.status ?: LectureStatus.IN_PROGRESS,
+                isLoading = false,
+            )
+        }
         if (pages.isNotEmpty()) {
             loadPage(targetPage)
         }
     }
 
     fun goToPage(index: Int) {
-        val pages = _uiState.value.pages
+        val state = _uiState.value
+        val pages = state.pages
+        val doc = state.document ?: return
         if (index !in pages.indices) return
         viewModelScope.launch {
             readerRepo.updateLastReadPage(documentId, index)
+            assistantRepo.recordPageVisit(documentId, doc.subjectId, index, pages.size.coerceAtLeast(1))
+            flushReadingSessionDelta()
             loadPage(index)
+        }
+    }
+
+    fun toggleLectureCompleted() {
+        val state = _uiState.value
+        val doc = state.document ?: return
+        val newStatus = if (state.lectureStatus == LectureStatus.COMPLETED) {
+            LectureStatus.IN_PROGRESS
+        } else {
+            LectureStatus.COMPLETED
+        }
+        viewModelScope.launch {
+            flushReadingSessionDelta()
+            assistantRepo.setLectureStatus(
+                documentId = doc.id,
+                subjectId = doc.subjectId,
+                status = newStatus,
+                pageIndex = state.currentPageIndex,
+                totalPages = state.pages.size.coerceAtLeast(1),
+            )
+            val encouragement = if (newStatus == LectureStatus.COMPLETED) {
+                val msgs = assistantRepo.observeWelcomeMessages().first()
+                    .filter { it.enabled && it.slot == MessageSlot.LECTURE_COMPLETED }
+                msgs.firstOrNull()?.text ?: "أحسنتِ يا دكتورة المستقبل، محاضرة أخرى أصبحت وراءك."
+            } else {
+                "تمت إعادة المحاضرة إلى حالة: قيد الدراسة."
+            }
+            _uiState.update { it.copy(lectureStatus = newStatus, statusMessage = encouragement) }
+        }
+    }
+
+    fun flushReadingSessionAndLeave(onDone: () -> Unit) {
+        viewModelScope.launch {
+            flushReadingSessionDelta()
+            onDone()
+        }
+    }
+
+    private suspend fun flushReadingSessionDelta() {
+        val doc = _uiState.value.document ?: return
+        val now = System.currentTimeMillis()
+        val deltaSec = ((now - lastFlushedMs) / 1000L).coerceIn(0L, 4 * 3600L)
+        if (deltaSec >= 5L) {
+            lastFlushedMs = now
+            assistantRepo.logStudySession(
+                subjectId = doc.subjectId,
+                documentId = doc.id,
+                durationSeconds = deltaSec,
+                sessionType = "READING",
+                startedAt = now - deltaSec * 1000L,
+                endedAt = now,
+            )
         }
     }
 

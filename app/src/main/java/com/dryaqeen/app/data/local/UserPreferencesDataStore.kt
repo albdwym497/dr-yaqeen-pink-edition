@@ -43,6 +43,11 @@ class UserPreferencesDataStore @Inject constructor(
         val PREFERRED_LANG = stringPreferencesKey("preferred_lang")
         val DEFAULT_BRUSH_COLOR = longPreferencesKey("default_brush_color")
         val DEFAULT_BRUSH_SIZE = floatPreferencesKey("default_brush_size")
+        val WELCOME_ENABLED = booleanPreferencesKey("welcome_enabled")
+        val ADHKAR_REMINDERS = booleanPreferencesKey("adhkar_reminders")
+        val STUDY_REMINDERS = booleanPreferencesKey("study_reminders")
+        val POMODORO_FOCUS = androidx.datastore.preferences.core.intPreferencesKey("pomodoro_focus")
+        val POMODORO_BREAK = androidx.datastore.preferences.core.intPreferencesKey("pomodoro_break")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { p ->
@@ -61,6 +66,11 @@ class UserPreferencesDataStore @Inject constructor(
             preferredLanguage = p[Keys.PREFERRED_LANG] ?: "ar",
             defaultBrushColor = p[Keys.DEFAULT_BRUSH_COLOR] ?: 0xFF49313DL,
             defaultBrushSize = p[Keys.DEFAULT_BRUSH_SIZE] ?: 4.5f,
+            welcomeMessagesEnabled = p[Keys.WELCOME_ENABLED] ?: true,
+            adhkarRemindersEnabled = p[Keys.ADHKAR_REMINDERS] ?: false,
+            studyRemindersEnabled = p[Keys.STUDY_REMINDERS] ?: false,
+            pomodoroFocusMinutes = (p[Keys.POMODORO_FOCUS] ?: 25).coerceIn(5, 120),
+            pomodoroBreakMinutes = (p[Keys.POMODORO_BREAK] ?: 5).coerceIn(1, 45),
         )
     }
 
@@ -77,6 +87,11 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.PREFERRED_LANG] = settings.preferredLanguage
             p[Keys.DEFAULT_BRUSH_COLOR] = settings.defaultBrushColor
             p[Keys.DEFAULT_BRUSH_SIZE] = settings.defaultBrushSize
+            p[Keys.WELCOME_ENABLED] = settings.welcomeMessagesEnabled
+            p[Keys.ADHKAR_REMINDERS] = settings.adhkarRemindersEnabled
+            p[Keys.STUDY_REMINDERS] = settings.studyRemindersEnabled
+            p[Keys.POMODORO_FOCUS] = settings.pomodoroFocusMinutes.coerceIn(5, 120)
+            p[Keys.POMODORO_BREAK] = settings.pomodoroBreakMinutes.coerceIn(1, 45)
         }
     }
 }
