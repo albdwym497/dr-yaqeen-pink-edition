@@ -102,6 +102,16 @@ interface AiRepository {
         documentTitle: String,
         count: Int,
     ): AppResult<List<McqQuestion>>
+    suspend fun generateFlashcards(
+        sourceText: String,
+        subjectId: Long,
+        topic: String,
+        count: Int = 5,
+    ): AppResult<List<com.dryaqeen.app.domain.model.Flashcard>>
+    suspend fun summarizePdfText(
+        documentTitle: String,
+        fullExtractedText: String,
+    ): AppResult<String>
     suspend fun generateMnemonic(
         topic: String,
         itemsText: String,

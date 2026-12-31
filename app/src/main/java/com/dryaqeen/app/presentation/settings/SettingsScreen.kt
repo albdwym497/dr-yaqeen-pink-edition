@@ -85,8 +85,9 @@ data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
     val welcomeMessages: List<WelcomeMessage> = emptyList(),
     val hasStoredKey: Boolean = false,
-    val connectionStatus: String = "غير مهيأ",
+    val connectionStatus: String = com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY.labelAr,
     val connectionState: com.dryaqeen.app.core.ai.AiConnectionState = com.dryaqeen.app.core.ai.AiConnectionState.UNCONFIGURED,
+    val connectionUiState: com.dryaqeen.app.core.ai.GeminiConnectionUiState = com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY,
     val connectionOk: Boolean? = null,
     val isTesting: Boolean = false,
     val isDiscovering: Boolean = false,
@@ -114,10 +115,21 @@ class SettingsViewModel @Inject constructor(
                     json.decodeFromString<List<com.dryaqeen.app.core.ai.DiscoveredModel>>(s.discoveredModelsJson)
                 }.getOrDefault(emptyList())
                 _uiState.update { st ->
+                    // Never show VERIFIED_CONNECTED from stale prefs unless a live test succeeded for this model
+                    val verifiedTs = s.lastVerifiedModelAt.takeIf { it > 0L }
+                    val nextUiState = when {
+                        st.isTesting || st.isDiscovering -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.TESTING
+                        !st.hasStoredKey -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY
+                        st.diagResult?.isSuccess == true -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED
+                        st.diagResult?.isSuccess == false -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.FAILED
+                        verifiedTs != null -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED
+                        else -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED
+                    }
                     st.copy(
                         settings = s,
                         discoveredModels = savedModels.ifEmpty { st.discoveredModels },
-                        lastSuccessAtMillis = s.lastVerifiedModelAt.takeIf { it > 0L } ?: st.lastSuccessAtMillis,
+                        lastSuccessAtMillis = verifiedTs ?: st.lastSuccessAtMillis,
+                        connectionUiState = nextUiState,
                     )
                 }
             }
@@ -129,14 +141,27 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val present = settingsRepo.hasApiKey()
-            _uiState.update {
-                it.copy(
+            _uiState.update { st ->
+                val hasVerifiedTs = (st.lastSuccessAtMillis ?: 0L) > 0L
+                val ui = when {
+                    !present -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY
+                    hasVerifiedTs -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED
+                    else -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED
+                }
+                st.copy(
                     hasStoredKey = present,
-                    connectionState = if (present) com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP else com.dryaqeen.app.core.ai.AiConnectionState.UNCONFIGURED,
-                    connectionStatus = if (present) {
-                        "المفتاح محفوظ مشفّراً عبر Android Keystore — اضغطي «اختبار الاتصال الآن» للتحقق الفعلي من النموذج."
-                    } else {
-                        "لا يوجد مفتاح محفوظ بعد."
+                    connectionUiState = ui,
+                    connectionState = when (ui) {
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED -> com.dryaqeen.app.core.ai.AiConnectionState.CONNECTED
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED -> com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP
+                        else -> com.dryaqeen.app.core.ai.AiConnectionState.UNCONFIGURED
+                    },
+                    connectionStatus = when (ui) {
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED ->
+                            "متصل وموثق مسبقاً — اضغطي «اختبار الاتصال» لإعادة الفحص الحي."
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED ->
+                            "المفتاح محفوظ داخل Android Keystore ولم يُختبر بعد."
+                        else -> "لا يوجد مفتاح API محفوظ بعد."
                     },
                 )
             }
@@ -148,41 +173,29 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.updateSettings(next) }
     }
 
-    fun setProvider(provider: com.dryaqeen.app.core.ai.AIProviderType) {
-        val legacyMode = when (provider) {
-            com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY -> AiConnectionMode.BACKEND_PROXY
-            else -> AiConnectionMode.BYOK_DIRECT
-        }
-        updateSettings { it.copy(aiProviderType = provider.name, aiConnectionMode = legacyMode) }
-        _uiState.update {
-            it.copy(
-                connectionOk = null,
-                diagResult = null,
-                connectionState = if (provider == com.dryaqeen.app.core.ai.AIProviderType.GEMINI_DEVELOPER_API && it.hasStoredKey) {
-                    com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP
-                } else {
-                    com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP
-                },
-                connectionStatus = "تم تغيير المزوّد إلى ${provider.labelAr}. المفتاح المحفوظ لم يُحذف.",
-            )
-        }
-    }
-
-    fun setApiVersion(version: com.dryaqeen.app.core.ai.GeminiApiVersion) {
-        updateSettings { it.copy(aiApiVersion = version.pathSegment) }
-        _uiState.update {
-            it.copy(
-                connectionOk = null,
-                connectionStatus = "تم ضبط إصدار API على ${version.pathSegment}. المفتاح المحفوظ لم يُحذف.",
-            )
-        }
-    }
-
     fun selectDiscoveredModel(modelId: String) {
-        val clean = com.dryaqeen.app.core.ai.SmartModelSelector.normalizeModelId(modelId)
-        updateSettings { it.copy(aiModel = clean) }
+        val clean = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(modelId)
+        updateSettings { it.copy(aiModel = clean, lastVerifiedModelAt = 0L) }
         _uiState.update {
-            it.copy(connectionStatus = "تم اختيار النموذج $clean. اضغطي «اختبار الاتصال الآن» للتحقق منه فعلياً.")
+            it.copy(
+                diagResult = null,
+                connectionOk = null,
+                lastSuccessAtMillis = null,
+                connectionUiState = if (it.hasStoredKey) {
+                    com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED
+                } else {
+                    com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY
+                },
+                connectionStatus = "تم اختيار النموذج الأساسي $clean. اضغطي «اختبار الاتصال» للتحقق الفعلي.",
+            )
+        }
+    }
+
+    fun selectFallbackModel(modelId: String) {
+        val clean = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(modelId)
+        updateSettings { it.copy(aiFallbackModel = clean) }
+        _uiState.update {
+            it.copy(keyMessage = "تم تحديث النموذج الاحتياطي إلى $clean.")
         }
     }
 
@@ -202,14 +215,20 @@ class SettingsViewModel @Inject constructor(
     fun saveApiKey(raw: String) {
         viewModelScope.launch {
             when (val res = settingsRepo.saveApiKey(raw)) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(
-                        hasStoredKey = true,
-                        connectionState = com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP,
-                        keyMessage = "تم حفظ المفتاح مشفراً عبر Android Keystore. اضغطي «اكتشاف النماذج المتاحة» أو «اختبار الاتصال الآن».",
-                        connectionOk = null,
-                        diagResult = null,
-                    )
+                is AppResult.Success -> {
+                    updateSettings { it.copy(lastVerifiedModelAt = 0L) }
+                    _uiState.update {
+                        it.copy(
+                            hasStoredKey = true,
+                            connectionUiState = com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED,
+                            connectionState = com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP,
+                            connectionStatus = "مفتاح محفوظ لم يختبر — اضغطي «اختبار الاتصال» للتحقق الحي.",
+                            keyMessage = "تم حفظ المفتاح مشفراً داخل Android Keystore دون إظهاره.",
+                            connectionOk = null,
+                            diagResult = null,
+                            lastSuccessAtMillis = null,
+                        )
+                    }
                 }
                 is AppResult.Error -> _uiState.update { it.copy(keyMessage = res.messageAr) }
             }
@@ -219,13 +238,16 @@ class SettingsViewModel @Inject constructor(
     fun deleteApiKey() {
         viewModelScope.launch {
             settingsRepo.clearApiKey()
+            updateSettings { it.copy(lastVerifiedModelAt = 0L) }
             _uiState.update {
                 it.copy(
                     hasStoredKey = false,
                     connectionOk = null,
                     diagResult = null,
+                    lastSuccessAtMillis = null,
+                    connectionUiState = com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY,
                     connectionState = com.dryaqeen.app.core.ai.AiConnectionState.UNCONFIGURED,
-                    connectionStatus = "تم حذف المفتاح نهائياً من الجهاز.",
+                    connectionStatus = "تم حذف المفتاح نهائياً من Android Keystore.",
                     keyMessage = "تم حذف المفتاح بنجاح.",
                 )
             }
@@ -236,36 +258,41 @@ class SettingsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isDiscovering = true,
+                connectionUiState = com.dryaqeen.app.core.ai.GeminiConnectionUiState.TESTING,
                 connectionState = com.dryaqeen.app.core.ai.AiConnectionState.TESTING,
-                connectionStatus = "جارٍ الاستعلام عن النماذج المتاحة فعلياً لهذا المفتاح…",
+                connectionStatus = "جاري تحديث قائمة النماذج الحية من Gemini Developer API v1beta…",
             )
         }
         viewModelScope.launch {
             when (val res = aiRepo.discoverAvailableModels(overrideKey?.takeIf { it.isNotBlank() })) {
                 is AppResult.Success -> {
                     val (ver, models) = res.value
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { st ->
+                        val nextUi = when {
+                            !st.hasStoredKey && overrideKey.isNullOrBlank() -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY
+                            st.diagResult?.isSuccess == true -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED
+                            else -> com.dryaqeen.app.core.ai.GeminiConnectionUiState.SAVED_UNTESTED
+                        }
+                        st.copy(
                             isDiscovering = false,
                             discoveredModels = models,
-                            connectionState = com.dryaqeen.app.core.ai.AiConnectionState.NEEDS_SETUP,
-                            connectionStatus = "تم اكتشاف ${models.size} نموذجاً يدعم generateContent عبر ${ver.pathSegment}. اضغطي «اختبار الاتصال الآن» للتحقق بالتوليد الفعلي.",
+                            connectionUiState = nextUi,
+                            connectionStatus = "تم جلب ${models.size} نموذجاً يدعم generateContent عبر ${ver.pathSegment}. اضغطي «اختبار الاتصال» للتحقق بالتوليد الحقيقي.",
                         )
                     }
                 }
                 is AppResult.Error -> {
-                    val nextState = when (res.code) {
-                        com.dryaqeen.app.core.common.ErrorCode.AUTH_FAILED -> com.dryaqeen.app.core.ai.AiConnectionState.AUTH_FAILED
-                        com.dryaqeen.app.core.common.ErrorCode.MISSING_API_KEY -> com.dryaqeen.app.core.ai.AiConnectionState.UNCONFIGURED
-                        com.dryaqeen.app.core.common.ErrorCode.NOT_FOUND -> com.dryaqeen.app.core.ai.AiConnectionState.MODEL_UNAVAILABLE
-                        com.dryaqeen.app.core.common.ErrorCode.QUOTA_EXCEEDED -> com.dryaqeen.app.core.ai.AiConnectionState.QUOTA_EXCEEDED
-                        else -> com.dryaqeen.app.core.ai.AiConnectionState.NO_INTERNET
+                    val nextUi = if (res.code == com.dryaqeen.app.core.common.ErrorCode.MISSING_API_KEY) {
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.NO_KEY
+                    } else {
+                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.FAILED
                     }
                     _uiState.update {
                         it.copy(
                             isDiscovering = false,
                             connectionOk = false,
-                            connectionState = nextState,
+                            connectionUiState = nextUi,
+                            connectionState = com.dryaqeen.app.core.ai.AiConnectionState.TEMP_ERROR,
                             connectionStatus = res.messageAr,
                         )
                     }
@@ -278,8 +305,9 @@ class SettingsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isTesting = true,
+                connectionUiState = com.dryaqeen.app.core.ai.GeminiConnectionUiState.TESTING,
                 connectionState = com.dryaqeen.app.core.ai.AiConnectionState.TESTING,
-                connectionStatus = "جارٍ اختبار التوليد الحقيقي (واكتشاف النموذج تلقائياً عند 404)…",
+                connectionStatus = "جاري إرسال اختبار Mitochondria الحقيقي إلى Gemini Developer API v1beta…",
             )
         }
         viewModelScope.launch {
@@ -290,13 +318,15 @@ class SettingsViewModel @Inject constructor(
                     connectionOk = diag.isSuccess,
                     diagResult = diag,
                     discoveredModels = if (diag.discoveredModels.isNotEmpty()) diag.discoveredModels else it.discoveredModels,
+                    connectionUiState = diag.uiState,
                     connectionState = diag.connectionState,
-                    lastSuccessAtMillis = if (diag.isSuccess) System.currentTimeMillis() else it.lastSuccessAtMillis,
+                    lastSuccessAtMillis = if (diag.isSuccess) System.currentTimeMillis() else null,
                     connectionStatus = if (diag.isSuccess) {
-                        val autoNote = if (diag.autoSelectedModel) " (اختير تلقائياً)" else ""
-                        "${diag.status.labelAr} · ${diag.modelUsed}$autoNote عبر ${diag.apiVersionUsed} (${diag.latencyMs} ms)"
+                        val fbNote = if (diag.fallbackUsed) " (عبر النموذج الاحتياطي)" else ""
+                        "متصل وموثق · ${diag.modelUsed}$fbNote · HTTP ${diag.httpCode ?: 200} (${diag.latencyMs} ms)"
                     } else {
-                        "${diag.status.labelAr}: ${diag.errorDetailAr.orEmpty()}"
+                        val codeNote = diag.httpCode?.let { c -> " [HTTP $c]" }.orEmpty()
+                        "${diag.status.labelAr}$codeNote: ${diag.errorDetailAr.orEmpty()}"
                     },
                 )
             }
@@ -326,9 +356,6 @@ fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var showDeleteKeyConfirm by remember { mutableStateOf(false) }
     var modelInput by remember(state.settings.aiModel) { mutableStateOf(state.settings.aiModel) }
-    var proxyInput by remember(state.settings.proxyBaseUrl) { mutableStateOf(state.settings.proxyBaseUrl) }
-    var vertexProjectInput by remember(state.settings.vertexProjectId) { mutableStateOf(state.settings.vertexProjectId) }
-    var vertexLocInput by remember(state.settings.vertexLocation) { mutableStateOf(state.settings.vertexLocation) }
     var customMsgText by remember { mutableStateOf("") }
     var customMsgSlot by remember { mutableStateOf(MessageSlot.MORNING) }
     var pendingReminderKind by remember { mutableStateOf<String?>(null) }
@@ -639,20 +666,13 @@ fun SettingsScreen(
             }
         }
 
-        // AI Connection Center (Unified Provider + Dynamic Model Discovery)
+        // Gemini Connection Center (Direct Gemini Developer API v1beta only)
         item {
-            val activeProvider = com.dryaqeen.app.core.ai.parseProviderType(
-                state.settings.aiProviderType,
-                state.settings.aiConnectionMode,
-            )
             com.dryaqeen.app.presentation.theme.Pink3DCard(
                 elevationDp = 9.dp,
-                accentColor = when (state.connectionState) {
-                    com.dryaqeen.app.core.ai.AiConnectionState.CONNECTED -> Color(0xFF4E8572)
-                    com.dryaqeen.app.core.ai.AiConnectionState.AUTH_FAILED,
-                    com.dryaqeen.app.core.ai.AiConnectionState.MODEL_UNAVAILABLE,
-                    com.dryaqeen.app.core.ai.AiConnectionState.QUOTA_EXCEEDED,
-                    -> MaterialTheme.colorScheme.error
+                accentColor = when (state.connectionUiState) {
+                    com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED -> Color(0xFF4E8572)
+                    com.dryaqeen.app.core.ai.GeminiConnectionUiState.FAILED -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.primary
                 },
             ) {
@@ -664,155 +684,80 @@ fun SettingsScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("AI Connection Center", style = MaterialTheme.typography.titleLarge)
+                            Text("Gemini Connection Center", style = MaterialTheme.typography.titleLarge)
                         }
-                        com.dryaqeen.app.presentation.theme.UltimateBadgePill(state.connectionState.labelAr)
+                        com.dryaqeen.app.presentation.theme.UltimateBadgePill(state.connectionUiState.labelAr)
                     }
 
-                    // 1. Provider Selection (cleanly separated auth mechanisms!)
-                    Text("مزوّد الذكاء الاصطناعي", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        com.dryaqeen.app.core.ai.AIProviderType.entries.forEach { p ->
-                            FilterChip(
-                                selected = activeProvider == p,
-                                onClick = { viewModel.setProvider(p) },
-                                label = { Text(BidiTextUtils.isolateLtr(p.labelAr)) },
-                            )
-                        }
-                    }
-                    Text(activeProvider.subtitleAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
-                        Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                    // Keystore + Provider + API Version summary
+                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    "حالة المفتاح داخل Android Keystore: ${if (state.hasStoredKey) "موجود (مشفّر)" else "مفقود"}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                             Text(
-                                when (activeProvider) {
-                                    com.dryaqeen.app.core.ai.AIProviderType.GEMINI_DEVELOPER_API ->
-                                        "أدخلي مفتاح Gemini API من Google AI Studio فقط — لا تستخدمي Firebase API Key أو اعتماد Vertex AI هنا. يُشفّر المفتاح محلياً عبر Android Keystore ولا يُرفع إلى Firestore أو Logcat ولا يُحذف عند تغيير النموذج أو إصدار API."
-                                    com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY ->
-                                        "يُرسل الطلب إلى خادم HTTPS خاص يحفظ مفتاحك أو بيانات اعتمادك خارج التطبيق."
-                                    com.dryaqeen.app.core.ai.AIProviderType.FIREBASE_AI_LOGIC ->
-                                        "يستخدم هذا المسار إعداد Firebase (`app/google-services.json`) مع App Check. وهو منفصل تماماً عن مفاتيح Google AI Studio."
-                                    com.dryaqeen.app.core.ai.AIProviderType.VERTEX_AI ->
-                                        "يستخدم Vertex AI / Gemini Enterprise مصادقة Google Cloud OAuth2/IAM عبر خادم وسيط، ولا يقبل مفتاح AI Studio."
-                                },
+                                "المزوّد والإصدار: Gemini Developer API ${com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                BidiTextUtils.isolateLtr(com.dryaqeen.app.core.ai.GeminiConfig.BASE_URL),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "النموذج الأساسي: ${BidiTextUtils.isolateLtr(state.settings.aiModel)} · النموذج الاحتياطي: ${BidiTextUtils.isolateLtr(state.settings.aiFallbackModel)}",
                                 style = MaterialTheme.typography.labelMedium,
                             )
+                            Text(
+                                "يُرسل المفتاح في ترويسة x-goog-api-key فقط، ولا يُعرض أو يُطبع في Logcat أو يُحذف عند التحديث.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
 
-                    // 2. Provider-specific config inputs
-                    when (activeProvider) {
-                        com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY -> {
-                            OutlinedTextField(
-                                value = proxyInput,
-                                onValueChange = { proxyInput = it },
-                                label = { Text("Backend Proxy HTTPS URL") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                    // API Key entry (only to add/replace — never forces re-entering saved key)
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = { keyInput = it },
+                        label = {
+                            Text(
+                                if (state.hasStoredKey) "استبدال المفتاح المحفوظ (اختياري)"
+                                else "أدخلي مفتاح Gemini API من Google AI Studio",
                             )
-                            OutlinedButton(onClick = { viewModel.updateSettings { it.copy(proxyBaseUrl = proxyInput) } }) {
-                                Text("حفظ رابط Proxy")
+                        },
+                        singleLine = true,
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showKey = !showKey }) {
+                                Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "إظهار/إخفاء")
                             }
-                        }
-                        com.dryaqeen.app.core.ai.AIProviderType.VERTEX_AI -> {
-                            OutlinedTextField(
-                                value = vertexProjectInput,
-                                onValueChange = { vertexProjectInput = it },
-                                label = { Text("Google Cloud Project ID") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = vertexLocInput,
-                                onValueChange = { vertexLocInput = it },
-                                label = { Text("Region (مثال: us-central1)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedButton(onClick = {
-                                viewModel.updateSettings {
-                                    it.copy(vertexProjectId = vertexProjectInput, vertexLocation = vertexLocInput)
-                                }
-                            }) { Text("حفظ إعداد Vertex AI") }
-                        }
-                        else -> Unit
-                    }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
-                    // 3. API Version selector (for Gemini Developer API & Proxy)
-                    if (activeProvider == com.dryaqeen.app.core.ai.AIProviderType.GEMINI_DEVELOPER_API ||
-                        activeProvider == com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY
-                    ) {
-                        Text("إصدار API (API Version)", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.dryaqeen.app.core.ai.GeminiApiVersion.entries.forEach { ver ->
-                                FilterChip(
-                                    selected = state.settings.aiApiVersion == ver.pathSegment,
-                                    onClick = { viewModel.setApiVersion(ver) },
-                                    label = { Text(ver.labelAr) },
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("اكتشاف واختيار النموذج تلقائياً")
-                                Text("عند ظهور 404 أو أول تشغيل يستعلم من المزوّد ويختبر نموذجاً متاحاً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = state.settings.autoSelectModelEnabled,
-                                onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(autoSelectModelEnabled = enabled) } },
-                            )
-                        }
-                    }
-
-                    // 4. API Key entry (only for Developer API / Proxy)
-                    if (activeProvider == com.dryaqeen.app.core.ai.AIProviderType.GEMINI_DEVELOPER_API ||
-                        activeProvider == com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY
-                    ) {
-                        OutlinedTextField(
-                            value = keyInput,
-                            onValueChange = { keyInput = it },
-                            label = {
-                                Text(
-                                    if (state.hasStoredKey) "استبدال أو اختبار مفتاح جديد (المحفوظ مشفّر)"
-                                    else "أدخلي مفتاح Gemini API من Google AI Studio",
-                                )
-                            },
-                            singleLine = true,
-                            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { showKey = !showKey }) {
-                                    Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "إظهار/إخفاء")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // 5. Primary Action Buttons
+                    // Primary Action Buttons
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (activeProvider == com.dryaqeen.app.core.ai.AIProviderType.GEMINI_DEVELOPER_API ||
-                            activeProvider == com.dryaqeen.app.core.ai.AIProviderType.BACKEND_PROXY
-                        ) {
-                            Button(
-                                enabled = keyInput.isNotBlank(),
-                                onClick = {
-                                    viewModel.saveApiKey(keyInput)
-                                    keyInput = ""
-                                },
-                            ) { Text(if (state.hasStoredKey) "حفظ واستبدال المفتاح" else "حفظ المفتاح مشفراً") }
-                        }
+                        Button(
+                            enabled = keyInput.isNotBlank(),
+                            onClick = {
+                                viewModel.saveApiKey(keyInput)
+                                keyInput = ""
+                            },
+                        ) { Text(if (state.hasStoredKey) "حفظ واستبدال المفتاح" else "حفظ المفتاح مشفراً") }
+
                         OutlinedButton(
                             enabled = !state.isDiscovering && !state.isTesting,
                             onClick = { viewModel.discoverModels(overrideKey = keyInput) },
                         ) {
                             if (state.isDiscovering) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Text("اكتشاف النماذج المتاحة")
+                            else Text("تحديث قائمة النماذج الحية")
                         }
+
                         com.dryaqeen.app.presentation.theme.Pink3DButton(
                             enabled = !state.isTesting && !state.isDiscovering,
                             onClick = { viewModel.testConnection(overrideKey = keyInput) },
@@ -820,9 +765,10 @@ fun SettingsScreen(
                             if (state.isTesting) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
                             } else {
-                                Text("اختبار الاتصال الآن")
+                                Text("اختبار الاتصال")
                             }
                         }
+
                         if (state.hasStoredKey) {
                             OutlinedButton(
                                 onClick = { showDeleteKeyConfirm = true },
@@ -835,60 +781,67 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 6. Dynamically Discovered Models List (zero hardcoded model list!)
+                    // Live Models Picker (filtered strictly by generateContent)
                     if (state.discoveredModels.isNotEmpty()) {
                         HorizontalDivider()
-                        Text("النماذج المكتشفة (${state.discoveredModels.size}) — اختاري النموذج:", style = MaterialTheme.typography.labelLarge)
+                        Text("النماذج الحية المتاحة (${state.discoveredModels.size}) — اختاري النموذج الأساسي:", style = MaterialTheme.typography.labelLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            state.discoveredModels.take(12).forEach { model ->
+                            state.discoveredModels.take(14).forEach { model ->
                                 val statusDot = when (model.verifiedOk) {
                                     true -> " ✓"
                                     false -> " ✗"
                                     null -> ""
                                 }
-                                val caps = if (model.supportsVision) " (صور/نص)" else " (نص)"
                                 FilterChip(
                                     selected = state.settings.aiModel == model.id,
                                     onClick = {
                                         modelInput = model.id
                                         viewModel.selectDiscoveredModel(model.id)
                                     },
-                                    label = { Text(BidiTextUtils.isolateLtr(model.id) + caps + statusDot) },
+                                    label = { Text(BidiTextUtils.isolateLtr(model.id) + statusDot) },
+                                )
+                            }
+                        }
+                        Text("النموذج الاحتياطي (يُستخدم مرة واحدة عند 404/429/503):", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            state.discoveredModels.take(10).forEach { model ->
+                                FilterChip(
+                                    selected = state.settings.aiFallbackModel == model.id,
+                                    onClick = { viewModel.selectFallbackModel(model.id) },
+                                    label = { Text(BidiTextUtils.isolateLtr(model.id)) },
                                 )
                             }
                         }
                     } else {
                         Text(
-                            "لا توجد نماذج مكتشفة محفوظة بعد. اضغطي «اكتشاف النماذج المتاحة» بعد إدخال مفتاح صالح لجلب قائمة النماذج الفعلية من Google.",
+                            "لم تُجلب قائمة النماذج الحية بعد. اضغطي «تحديث قائمة النماذج الحية» للتحقق من النماذج المتاحة لمفتاحك.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
-                    // Manual Model Override
+                    // Manual Model Selection
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = modelInput,
                             onValueChange = { modelInput = it },
-                            label = { Text("معرّف النموذج الحالي (اتركيه فارغاً للاكتشاف التلقائي)") },
+                            label = { Text("معرّف النموذج الأساسي يدوياً") },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedButton(onClick = {
-                            val clean = com.dryaqeen.app.core.ai.SmartModelSelector.normalizeModelId(modelInput)
+                            val clean = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(modelInput)
                             modelInput = clean
-                            viewModel.updateSettings { it.copy(aiModel = clean) }
-                        }) { Text("حفظ") }
+                            viewModel.selectDiscoveredModel(clean)
+                        }) { Text("تطبيق") }
                     }
 
-                    // 7. Real Diagnostics Box
+                    // Real Diagnostic Result Card (Mitochondria Test)
+                    val diag = state.diagResult
                     Surface(
-                        color = when (state.connectionState) {
-                            com.dryaqeen.app.core.ai.AiConnectionState.CONNECTED -> Color(0xFFE7F5EE)
-                            com.dryaqeen.app.core.ai.AiConnectionState.AUTH_FAILED,
-                            com.dryaqeen.app.core.ai.AiConnectionState.MODEL_UNAVAILABLE,
-                            com.dryaqeen.app.core.ai.AiConnectionState.QUOTA_EXCEEDED,
-                            -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                        color = when (state.connectionUiState) {
+                            com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED -> Color(0xFFE7F5EE)
+                            com.dryaqeen.app.core.ai.GeminiConnectionUiState.FAILED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
                             else -> MaterialTheme.colorScheme.surfaceVariant
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -896,35 +849,47 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (state.connectionState == com.dryaqeen.app.core.ai.AiConnectionState.CONNECTED) {
+                                if (state.connectionUiState == com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED) {
                                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF4E8572), modifier = Modifier.size(18.dp))
                                 }
                                 Text(
-                                    "الحالة: ${state.connectionState.labelAr} · ${state.connectionStatus}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = when (state.connectionState) {
-                                        com.dryaqeen.app.core.ai.AiConnectionState.CONNECTED -> Color(0xFF2E5C4D)
-                                        com.dryaqeen.app.core.ai.AiConnectionState.AUTH_FAILED,
-                                        com.dryaqeen.app.core.ai.AiConnectionState.MODEL_UNAVAILABLE,
-                                        com.dryaqeen.app.core.ai.AiConnectionState.QUOTA_EXCEEDED,
-                                        -> MaterialTheme.colorScheme.onErrorContainer
+                                    "الحالة: ${state.connectionUiState.labelAr}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = when (state.connectionUiState) {
+                                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.VERIFIED_CONNECTED -> Color(0xFF2E5C4D)
+                                        com.dryaqeen.app.core.ai.GeminiConnectionUiState.FAILED -> MaterialTheme.colorScheme.onErrorContainer
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
                             }
+                            Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall)
                             Text(
-                                "المزوّد: ${activeProvider.labelAr} · API: ${state.settings.aiApiVersion} · النموذج: ${state.settings.aiModel.ifBlank { "تلقائي" }} · التوثيق: ${if (state.hasStoredKey) "مفتاح محفوظ محلياً" else "غير محفوظ"}",
+                                "سؤال الاختبار الفعلي: ${com.dryaqeen.app.core.ai.GeminiConfig.CONNECTION_TEST_PROMPT}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            state.diagResult?.sampleReply?.takeIf { it.isNotBlank() }?.let { reply ->
+                            if (diag != null) {
                                 HorizontalDivider()
-                                Text("الرد الحي (اختبار Mitochondria):", style = MaterialTheme.typography.labelLarge)
-                                Text(reply, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "HTTP: ${diag.httpCode ?: "—"} · زمن الاستجابة: ${diag.latencyMs} ms · النموذج المجيب: ${BidiTextUtils.isolateLtr(diag.modelUsed)}${if (diag.fallbackUsed) " (احتياطي)" else ""}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                diag.sampleReply?.takeIf { it.isNotBlank() }?.let { reply ->
+                                    Text("مقتطف الرد الطبي:", style = MaterialTheme.typography.labelLarge)
+                                    Text(reply.take(400), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (!diag.isSuccess) {
+                                    diag.errorDetailAr?.takeIf { it.isNotBlank() }?.let { errAr ->
+                                        Text("توضيح الخطأ: $errAr", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    }
+                                    diag.rawErrorMessage?.takeIf { it.isNotBlank() }?.let { rawErr ->
+                                        Text("تفاصيل الخادم: $rawErr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    }
+                                }
                             }
                             state.lastSuccessAtMillis?.let { ts ->
                                 val timeStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(ts))
-                                Text("آخر اختبار ناجح فعلياً: $timeStr", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4E8572))
+                                Text("توقيت آخر اختبار ناجح: $timeStr", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4E8572))
                             }
                         }
                     }
@@ -960,7 +925,7 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("حول التطبيق والخصوصية", style = MaterialTheme.typography.titleMedium)
-                    Text("Dr. Yaqeen — د. يقين · الإصدار 3.1.0 (Build 6)", style = MaterialTheme.typography.bodyMedium)
+                    Text("Dr. Yaqeen — د. يقين · الإصدار 3.2.0 Gemini 3.5 Fix (Build 7)", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "تُحفظ ملفاتك وملاحظاتك ورسوماتك وتسجيلاتك محلياً داخل التطبيق وتبقى متاحة دون إنترنت ودون شرط ربط Gemini. مخرجات الذكاء الاصطناعي تعليمية فقط ولا تُعد تشخيصاً أو وصفة طبية.",
                         style = MaterialTheme.typography.bodySmall,

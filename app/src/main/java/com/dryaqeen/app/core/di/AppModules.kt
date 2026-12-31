@@ -81,11 +81,12 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(com.dryaqeen.app.core.ai.GeminiConfig.CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(com.dryaqeen.app.core.ai.GeminiConfig.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(com.dryaqeen.app.core.ai.GeminiConfig.WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
-        // Intentionally NO HTTP body/header logging interceptor to protect API keys
+        // Intentionally NO HTTP body/header logging interceptor so x-goog-api-key is never logged.
+        // Redact header helper is also enforced in GeminiClient diagnostic strings.
         .build()
 
     @Provides
@@ -94,7 +95,7 @@ object NetworkModule {
         okHttpClient: OkHttpClient,
         json: Json,
     ): GeminiApiService = Retrofit.Builder()
-        .baseUrl("https://generativelanguage.googleapis.com/")
+        .baseUrl("${com.dryaqeen.app.core.ai.GeminiConfig.DEVELOPER_API_HOST}/")
         .client(okHttpClient)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()

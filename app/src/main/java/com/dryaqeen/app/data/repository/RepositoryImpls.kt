@@ -412,20 +412,12 @@ class AiRepositoryImpl @Inject constructor(
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     private fun resolveProvider(settings: UserSettings): com.dryaqeen.app.core.ai.AIProvider =
-        when (com.dryaqeen.app.core.ai.parseProviderType(settings.aiProviderType, settings.aiConnectionMode)) {
-            com.dryaqeen.app.core.ai.AIProviderType.FIREBASE_AI_LOGIC ->
-                com.dryaqeen.app.core.ai.FirebaseAiLogicProvider {
-                    context.resources.getIdentifier("google_app_id", "string", context.packageName) != 0
-                }
-            com.dryaqeen.app.core.ai.AIProviderType.VERTEX_AI ->
-                com.dryaqeen.app.core.ai.VertexAiProvider()
-            else -> geminiClient
-        }
+        geminiClient
 
     override suspend fun testConnection(): AppResult<String> = withContext(dispatchers.io) {
         val diag = diagnoseConnection(null)
         if (diag.isSuccess) {
-            AppResult.Success("متصل فعلياً بـ ${diag.modelUsed} عبر ${diag.apiVersionUsed} (${diag.latencyMs} ms)")
+            AppResult.Success("متصل وموثق بـ ${diag.modelUsed} عبر Gemini Developer API ${diag.apiVersionUsed} (${diag.latencyMs} ms)")
         } else {
             AppResult.Error(diag.errorDetailAr ?: diag.status.labelAr, code = ErrorCode.NETWORK_UNAVAILABLE)
         }
@@ -437,19 +429,33 @@ class AiRepositoryImpl @Inject constructor(
             val provider = resolveProvider(settings)
             val key = overrideKey?.takeIf { it.isNotBlank() } ?: apiKeyStore.getKey()
             val result = provider.diagnoseConnection(key, settings, autoDiscoverOn404 = true)
-            // Persist ONLY verified real-working model / discovered models list / API version — never wipe API key!
-            if (result.isSuccess || result.discoveredModels.isNotEmpty()) {
+            // Persist ONLY verified models / fallback / discovered live models — NEVER wipe API key!
+            if (result.isSuccess || result.discoveredModels.isNotEmpty() || !result.resolvedPrimaryModel.isNullOrBlank()) {
                 val updatedModelsJson = if (result.discoveredModels.isNotEmpty()) {
                     json.encodeToString(result.discoveredModels)
                 } else {
                     settings.discoveredModelsJson
                 }
+                val newPrimary = when {
+                    result.isSuccess && result.modelUsed.isNotBlank() ->
+                        com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(result.modelUsed)
+                    !result.resolvedPrimaryModel.isNullOrBlank() ->
+                        com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(result.resolvedPrimaryModel)
+                    else -> settings.aiModel
+                }
+                val newFallback = result.resolvedFallbackModel
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(it) }
+                    ?: settings.aiFallbackModel
                 preferences.save(
                     settings.copy(
-                        aiModel = if (result.isSuccess && result.modelUsed.isNotBlank()) result.modelUsed else settings.aiModel,
-                        aiApiVersion = if (result.apiVersionUsed == "v1" || result.apiVersionUsed == "v1beta") result.apiVersionUsed else settings.aiApiVersion,
+                        aiModel = newPrimary,
+                        aiFallbackModel = newFallback,
+                        aiApiVersion = com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION,
+                        aiProviderType = "GEMINI_DEVELOPER_API",
                         discoveredModelsJson = updatedModelsJson,
-                        lastVerifiedModelAt = if (result.isSuccess) System.currentTimeMillis() else settings.lastVerifiedModelAt,
+                        // Never show CONNECTED unless a real reply succeeded!
+                        lastVerifiedModelAt = if (result.isSuccess) System.currentTimeMillis() else 0L,
                     ),
                 )
             }
@@ -463,21 +469,23 @@ class AiRepositoryImpl @Inject constructor(
             val settings = preferences.settingsFlow.first()
             val provider = resolveProvider(settings)
             val key = overrideKey?.takeIf { it.isNotBlank() } ?: apiKeyStore.getKey()
-            val res = provider.discoverModels(key, settings, tryFallbackVersion = true)
+            val res = provider.discoverModels(key, settings, tryFallbackVersion = false)
             if (res is AppResult.Success) {
                 val (ver, models) = res.value
-                val bestModel = if (settings.aiModel.isBlank() || models.none { it.id == settings.aiModel }) {
-                    com.dryaqeen.app.core.ai.SmartModelSelector.pickBestForTask(
-                        models,
-                        com.dryaqeen.app.core.ai.AiTaskKind.CHAT_EXPLAIN,
-                    )?.id.orEmpty()
-                } else {
-                    settings.aiModel
-                }
+                val (primary, fallback) = com.dryaqeen.app.core.ai.SmartModelSelector.resolvePrimaryAndFallback(
+                    liveModels = models,
+                    preferredPrimary = com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_PRIMARY_MODEL,
+                    preferredFallback = com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_FALLBACK_MODEL,
+                )
+                val keepCurrent = models.any { it.id.equals(settings.aiModel, ignoreCase = true) }
+                val resolvedPrimary = if (keepCurrent) settings.aiModel else (primary?.id ?: com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_PRIMARY_MODEL)
+                val resolvedFallback = fallback?.id ?: com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_FALLBACK_MODEL
                 preferences.save(
                     settings.copy(
                         aiApiVersion = ver.pathSegment,
-                        aiModel = bestModel,
+                        aiProviderType = "GEMINI_DEVELOPER_API",
+                        aiModel = resolvedPrimary,
+                        aiFallbackModel = resolvedFallback,
                         discoveredModelsJson = json.encodeToString(models),
                     ),
                 )
@@ -569,6 +577,26 @@ class AiRepositoryImpl @Inject constructor(
             aiDao.insertMcqs(res.value.map { it.toEntity() })
         }
         res
+    }
+
+    override suspend fun generateFlashcards(
+        sourceText: String,
+        subjectId: Long,
+        topic: String,
+        count: Int,
+    ): AppResult<List<Flashcard>> = withContext(dispatchers.io) {
+        val settings = preferences.settingsFlow.first()
+        val key = apiKeyStore.getKey()
+        geminiClient.generateFlashcards(key, settings, sourceText, subjectId, topic, count)
+    }
+
+    override suspend fun summarizePdfText(
+        documentTitle: String,
+        fullExtractedText: String,
+    ): AppResult<String> = withContext(dispatchers.io) {
+        val settings = preferences.settingsFlow.first()
+        val key = apiKeyStore.getKey()
+        geminiClient.summarizePdfText(key, settings, documentTitle, fullExtractedText)
     }
 
     override suspend fun generateMnemonic(

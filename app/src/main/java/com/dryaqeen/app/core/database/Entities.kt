@@ -14,7 +14,7 @@ data class UserSettingsEntity(
     val nightModePreset: String = "ORIGINAL",
     val inputPolicy: String = "STYLUS_DRAW_FINGER_PAN",
     val shapeSnapEnabled: Boolean = true,
-    val aiModel: String = "gemini-2.5-flash",
+    val aiModel: String = com.dryaqeen.app.core.ai.GeminiConfig.DEFAULT_PRIMARY_MODEL,
     val aiConnectionMode: String = "BYOK_DIRECT",
     val proxyBaseUrl: String = "",
     val preferredLanguage: String = "ar",

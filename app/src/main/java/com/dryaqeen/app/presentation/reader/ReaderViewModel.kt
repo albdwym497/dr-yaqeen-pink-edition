@@ -397,8 +397,13 @@ class ReaderViewModel @Inject constructor(
 
         _uiState.update { it.copy(understandingLoading = true, understandingTitle = titleAr, understandingBody = null) }
         viewModelScope.launch {
-            val sys = "You are Dr. Yaqeen's medical study tutor. Answer concisely in clear Arabic while preserving exact English medical terminology. Remind briefly that AI explanations should be verified with standard medical textbooks. Source: $docTitle p.${page.pageIndex + 1}."
-            when (val res = aiRepo.runLearningPrompt(sys, userPrompt)) {
+            val res = if (action == "summarize") {
+                aiRepo.summarizePdfText(documentTitle = "$docTitle — صفحة ${page.pageIndex + 1}", fullExtractedText = pageText)
+            } else {
+                val sys = "You are Dr. Yaqeen's medical study tutor. Answer concisely in clear Arabic while preserving exact English medical terminology. Remind briefly that AI explanations should be verified with standard medical textbooks. Source: $docTitle p.${page.pageIndex + 1}."
+                aiRepo.runLearningPrompt(sys, userPrompt)
+            }
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(understandingLoading = false, understandingBody = res.value)
                 }

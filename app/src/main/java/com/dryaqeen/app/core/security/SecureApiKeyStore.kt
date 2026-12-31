@@ -31,12 +31,12 @@ class SecureApiKeyStore @Inject constructor(
     private val keyCipher = stringPreferencesKey("gemini_api_key_cipher")
 
     suspend fun saveKey(rawKey: String): AppResult<Unit> {
-        val trimmed = rawKey.trim()
-        if (trimmed.isEmpty()) {
+        val cleaned = com.dryaqeen.app.core.ai.GeminiConfig.sanitizeApiKey(rawKey)
+        if (cleaned.isEmpty()) {
             return AppResult.Error("المفتاح فارغ. أدخلي مفتاح Gemini API صالحاً.", code = ErrorCode.INVALID_FORMAT)
         }
         return runCatching {
-            val (iv, cipher) = crypto.encrypt(trimmed)
+            val (iv, cipher) = crypto.encrypt(cleaned)
             context.secretsDataStore.edit { prefs ->
                 prefs[keyIv] = iv
                 prefs[keyCipher] = cipher
@@ -53,7 +53,8 @@ class SecureApiKeyStore @Inject constructor(
             val prefs = context.secretsDataStore.data.first()
             val iv = prefs[keyIv] ?: return null
             val cipher = prefs[keyCipher] ?: return null
-            crypto.decrypt(iv, cipher).takeIf { it.isNotBlank() }
+            com.dryaqeen.app.core.ai.GeminiConfig.sanitizeApiKey(crypto.decrypt(iv, cipher))
+                .takeIf { it.isNotBlank() }
         }.getOrNull()
     }
 

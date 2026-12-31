@@ -93,12 +93,15 @@ data class FlashcardsUiState(
     val dueCards: List<FlashcardWithSchedule> = emptyList(),
     val reviewingCard: FlashcardWithSchedule? = null,
     val showAnswer: Boolean = false,
+    val isGeneratingAi: Boolean = false,
+    val aiMessage: String? = null,
 )
 
 @HiltViewModel
 class FlashcardsViewModel @Inject constructor(
     private val cardRepo: FlashcardRepository,
     private val libraryRepo: LibraryRepository,
+    private val aiRepo: com.dryaqeen.app.domain.repository.AiRepository,
     val storage: FileStorageManager,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(FlashcardsUiState())
@@ -164,6 +167,30 @@ class FlashcardsViewModel @Inject constructor(
         }
     }
 
+    fun generateCardsWithAi(subjectId: Long, topic: String, sourceText: String, count: Int = 5) {
+        if (sourceText.isBlank()) {
+            _uiState.update { it.copy(aiMessage = "أدخلي نصاً أو مقتطفاً من المحاضرة لتوليد البطاقات.") }
+            return
+        }
+        _uiState.update { it.copy(isGeneratingAi = true, aiMessage = null) }
+        viewModelScope.launch {
+            when (val res = aiRepo.generateFlashcards(sourceText, subjectId, topic.ifBlank { "مراجعة طبية" }, count)) {
+                is com.dryaqeen.app.core.common.AppResult.Success -> {
+                    res.value.forEach { cardRepo.createCard(it) }
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingAi = false,
+                            aiMessage = "تم توليد وحفظ ${res.value.size} بطاقات تعليمية بنجاح.",
+                        )
+                    }
+                }
+                is com.dryaqeen.app.core.common.AppResult.Error -> {
+                    _uiState.update { it.copy(isGeneratingAi = false, aiMessage = res.messageAr) }
+                }
+            }
+        }
+    }
+
     fun deleteCard(cardId: Long) {
         viewModelScope.launch { cardRepo.deleteCard(cardId) }
     }
@@ -176,6 +203,9 @@ fun FlashcardsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showAiDialog by remember { mutableStateOf(false) }
+    var aiTopic by remember { mutableStateOf("") }
+    var aiSourceText by remember { mutableStateOf("") }
     var occlusionImagePath by remember { mutableStateOf<String?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
@@ -217,7 +247,7 @@ fun FlashcardsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("البطاقات التعليمية (FSRS)", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "المستحق اليوم: ${state.dueCards.size} · إجمالي البطاقات: ${state.allCards.size} · يدعم Image Occlusion",
@@ -226,6 +256,12 @@ fun FlashcardsScreen(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = !state.isGeneratingAi,
+                    onClick = { showAiDialog = true },
+                ) {
+                    Text(if (state.isGeneratingAi) "جاري التوليد..." else "توليد بـ Gemini")
+                }
                 OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -250,12 +286,18 @@ fun FlashcardsScreen(
             }
         }
 
+        state.aiMessage?.let { msg ->
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
         if (state.allCards.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Style, contentDescription = null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("لا توجد بطاقات تعليمية بعد.", style = MaterialTheme.typography.titleMedium)
-                    Text("أنشئي بطاقة نصية أو بطاقة Image Occlusion لإخفاء التسميات التشريحية.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("أنشئي بطاقة نصية أو بطاقة Image Occlusion أو ولّدي بطاقات بالذكاء الاصطناعي.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         } else {
@@ -287,6 +329,43 @@ fun FlashcardsScreen(
                 }
             }
         }
+    }
+
+    if (showAiDialog) {
+        AlertDialog(
+            onDismissRequest = { showAiDialog = false },
+            title = { Text("توليد بطاقات تعليمية بـ Gemini") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = aiTopic,
+                        onValueChange = { aiTopic = it },
+                        label = { Text("الموضوع (مثال: Cardiac Physiology)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = aiSourceText,
+                        onValueChange = { aiSourceText = it },
+                        label = { Text("الصقي فقرة أو مقتطفاً من المحاضرة") },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = aiSourceText.isNotBlank() && !state.isGeneratingAi,
+                    onClick = {
+                        val subjectId = state.subjects.firstOrNull()?.id ?: 1L
+                        viewModel.generateCardsWithAi(subjectId, aiTopic, aiSourceText, count = 5)
+                        showAiDialog = false
+                    },
+                ) { Text("توليد وحفظ") }
+            },
+            dismissButton = { TextButton(onClick = { showAiDialog = false }) { Text("إلغاء") } },
+        )
     }
 
     if (showCreateDialog) {

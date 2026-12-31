@@ -29,6 +29,8 @@ class DrYaqeenApp : Application(), Configuration.Provider {
     @Inject lateinit var libraryDao: LibraryDao
     @Inject lateinit var dictionaryDao: DictionaryDao
     @Inject lateinit var assistantDao: AssistantDao
+    @Inject lateinit var settingsDao: com.dryaqeen.app.core.database.SettingsDao
+    @Inject lateinit var preferences: com.dryaqeen.app.data.local.UserPreferencesDataStore
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -40,7 +42,26 @@ class DrYaqeenApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
+            migrateLegacyGeminiModels()
             seedDefaultsIfEmpty()
+        }
+    }
+
+    /**
+     * Migrates any legacy, empty, or malformed Gemini model ID in DataStore & Room
+     * (`user_settings`) to GeminiConfig.DEFAULT_PRIMARY_MODEL without touching any other
+     * preference or the Android Keystore API key.
+     */
+    private suspend fun migrateLegacyGeminiModels() {
+        runCatching { preferences.migrateLegacyModelIfNeeded() }
+        runCatching {
+            val row = settingsDao.getSettings()
+            if (row != null) {
+                val migrated = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(row.aiModel)
+                if (row.aiModel != migrated) {
+                    settingsDao.updateAiModel(migrated)
+                }
+            }
         }
     }
 

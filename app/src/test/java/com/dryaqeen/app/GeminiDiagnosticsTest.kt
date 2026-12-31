@@ -37,9 +37,9 @@ class GeminiDiagnosticsTest {
     @Test
     fun normalizeModelName_stripsModelsPrefixAndTrims() {
         val client = GeminiClient(CapturingGeminiApi { error("unused") })
-        assertEquals("gemini-2.5-flash", client.normalizeModelName("  models/gemini-2.5-flash "))
+        assertEquals("gemini-3.5-flash", client.normalizeModelName("  models/models/gemini-3.5-flash "))
         assertEquals("", client.normalizeModelName(""))
-        assertEquals("gemini-2.0-flash", client.normalizeModelName("gemini-2.0-flash"))
+        assertEquals("gemini-3.5-flash-lite", client.normalizeModelName("models/gemini-3.5-flash-lite:generateContent"))
     }
 
     @Test
@@ -75,11 +75,12 @@ class GeminiDiagnosticsTest {
             )
         }
         val client = GeminiClient(api)
-        val diag = client.diagnoseConnection("AIzaDummyTestKey", UserSettings(aiModel = "models/gemini-2.5-flash"))
+        val diag = client.diagnoseConnection("AIzaDummyTestKey", UserSettings(aiModel = "models/gemini-3.5-flash"))
         assertTrue(diag.isSuccess)
         assertEquals(GeminiDiagStatus.CONNECTED, diag.status)
-        assertEquals("gemini-2.5-flash", diag.modelUsed)
+        assertEquals("gemini-3.5-flash", diag.modelUsed)
         assertEquals(512, api.lastRequest?.generationConfig?.maxOutputTokens)
+        assertEquals("اشرح وظيفة Mitochondria في الخلية البشرية.", api.lastRequest?.contents?.firstOrNull()?.parts?.firstOrNull()?.text)
         assertEquals("تنتج Mitochondria جزيئات ATP اللازمة لطاقة الخلية.", diag.sampleReply)
         assertFalse(diag.sampleReply!!.contains("internal reasoning"))
     }

@@ -97,6 +97,19 @@ data class GeminiMcqListPayload(
 )
 
 @Serializable
+data class GeminiFlashcardItemPayload(
+    val topic: String = "",
+    val front: String = "",
+    val back: String = "",
+    val hint: String = "",
+)
+
+@Serializable
+data class GeminiFlashcardListPayload(
+    val flashcards: List<GeminiFlashcardItemPayload> = emptyList(),
+)
+
+@Serializable
 data class GeminiModelsListResponse(
     val models: List<GeminiModelInfo> = emptyList(),
     val nextPageToken: String? = null,

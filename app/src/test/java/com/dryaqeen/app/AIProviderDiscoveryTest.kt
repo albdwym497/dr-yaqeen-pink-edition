@@ -60,10 +60,10 @@ class AIProviderDiscoveryTest {
     @Test
     fun buildEndpointUrl_neverDuplicatesModelsSegment() {
         val client = GeminiClient(ScriptedGeminiApi())
-        val res = client.buildEndpointUrl(UserSettings(aiModel = "models/gemini-3.5-flash-lite", aiApiVersion = "v1"))
+        val res = client.buildEndpointUrl(UserSettings(aiModel = "models/models/gemini-3.5-flash-lite", aiApiVersion = "v1beta"))
         assertTrue(res is AppResult.Success)
         val url = (res as AppResult.Success).value
-        assertEquals("https://generativelanguage.googleapis.com/v1/models/gemini-3.5-flash-lite:generateContent", url)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", url)
         assertFalse(url.contains("models/models/"))
     }
 
@@ -72,8 +72,8 @@ class AIProviderDiscoveryTest {
         val raw = listOf(
             GeminiModelInfo(name = "models/text-embedding-004", supportedGenerationMethods = listOf("embedContent")),
             GeminiModelInfo(name = "models/imagen-3.0-generate", supportedGenerationMethods = listOf("predict")),
-            GeminiModelInfo(name = "models/gemini-2.0-flash", supportedGenerationMethods = listOf("generateContent")),
             GeminiModelInfo(name = "models/gemini-3.5-flash-lite", supportedGenerationMethods = listOf("generateContent")),
+            GeminiModelInfo(name = "models/gemini-3.5-flash", supportedGenerationMethods = listOf("generateContent")),
             GeminiModelInfo(name = "models/gemini-3.8-flash", supportedGenerationMethods = listOf("generateContent")),
             GeminiModelInfo(name = "models/gemini-live-duplex-1", supportedGenerationMethods = listOf("generateContent")),
         )
@@ -82,26 +82,26 @@ class AIProviderDiscoveryTest {
         val ranked = SmartModelSelector.rankModels(filtered, AiTaskKind.CHAT_EXPLAIN)
         assertEquals(3, ranked.size)
         assertEquals("gemini-3.8-flash", ranked[0].id)
-        assertEquals("gemini-3.5-flash-lite", ranked[1].id)
-        assertEquals("gemini-2.0-flash", ranked[2].id)
+        assertEquals("gemini-3.5-flash", ranked[1].id)
+        assertEquals("gemini-3.5-flash-lite", ranked[2].id)
     }
 
     @Test
-    fun diagnoseConnection_autoDiscoversAndHealsWhenSavedModelReturns404() = runTest {
+    fun diagnoseConnection_fallsBackOnceToVerifiedLiveFallbackOn404() = runTest {
         val api = ScriptedGeminiApi(
             onList = { _, _ ->
                 Response.success(
                     GeminiModelsListResponse(
                         models = listOf(
-                            GeminiModelInfo(name = "models/gemini-2.5-flash", supportedGenerationMethods = listOf("generateContent")),
+                            GeminiModelInfo(name = "models/gemini-3.5-flash", supportedGenerationMethods = listOf("generateContent")),
                             GeminiModelInfo(name = "models/gemini-3.5-flash-lite", displayName = "Gemini 3.5 Flash-Lite", supportedGenerationMethods = listOf("generateContent")),
                         ),
                     ),
                 )
             },
             onGen = { url, _, _ ->
-                if ("gemini-2.5-flash" in url) {
-                    Response.error(404, errJson(404, "NOT_FOUND", "models/gemini-2.5-flash is not available for new projects"))
+                if ("gemini-3.5-flash:" in url) {
+                    Response.error(404, errJson(404, "NOT_FOUND", "models/gemini-3.5-flash is temporarily unavailable"))
                 } else {
                     Response.success(
                         GeminiResponse(
@@ -116,12 +116,12 @@ class AIProviderDiscoveryTest {
         val client = GeminiClient(api)
         val result = client.diagnoseConnection(
             apiKey = "AIzaTestValidKey",
-            settings = UserSettings(aiModel = "gemini-2.5-flash", aiApiVersion = "v1beta", autoSelectModelEnabled = true),
+            settings = UserSettings(aiModel = "gemini-3.5-flash", aiFallbackModel = "gemini-3.5-flash-lite", aiApiVersion = "v1beta"),
         )
         assertTrue(result.isSuccess)
+        assertTrue(result.fallbackUsed)
         assertEquals(AiConnectionState.CONNECTED, result.connectionState)
         assertEquals("gemini-3.5-flash-lite", result.modelUsed)
-        assertTrue(result.autoSelectedModel)
         assertTrue(api.listCalls.isNotEmpty())
         assertTrue(result.discoveredModels.any { it.id == "gemini-3.5-flash-lite" && it.verifiedOk == true })
     }
@@ -136,7 +136,7 @@ class AIProviderDiscoveryTest {
         val client = GeminiClient(api)
         val result = client.diagnoseConnection(
             apiKey = "BAD_KEY",
-            settings = UserSettings(aiModel = "gemini-3.5-flash-lite", autoSelectModelEnabled = true),
+            settings = UserSettings(aiModel = "gemini-3.5-flash", autoSelectModelEnabled = true),
         )
         assertFalse(result.isSuccess)
         assertEquals(GeminiDiagStatus.INVALID_API_KEY, result.status)
@@ -146,26 +146,27 @@ class AIProviderDiscoveryTest {
     }
 
     @Test
-    fun discoverModels_fallsBackFromV1BetaToV1On404Only() = runTest {
+    fun discoverModels_usesDirectV1BetaAndFiltersGenerateContentOnly() = runTest {
         val api = ScriptedGeminiApi(
             onList = { url, _ ->
-                if ("/v1beta/" in url) {
-                    Response.error(404, errJson(404, "NOT_FOUND", "Endpoint not found on v1beta"))
-                } else {
-                    Response.success(
-                        GeminiModelsListResponse(
-                            models = listOf(GeminiModelInfo(name = "models/gemini-3.8-flash", supportedGenerationMethods = listOf("generateContent"))),
+                assertTrue(url.contains("/v1beta/models"))
+                Response.success(
+                    GeminiModelsListResponse(
+                        models = listOf(
+                            GeminiModelInfo(name = "models/gemini-3.5-flash", supportedGenerationMethods = listOf("generateContent")),
+                            GeminiModelInfo(name = "models/text-embedding-004", supportedGenerationMethods = listOf("embedContent")),
                         ),
-                    )
-                }
+                    ),
+                )
             },
         )
         val client = GeminiClient(api)
-        val res = client.discoverModels("AIzaKey", UserSettings(aiApiVersion = "v1beta"), tryFallbackVersion = true)
+        val res = client.discoverModels("AIzaKey", UserSettings(aiApiVersion = "v1beta"))
         assertTrue(res is AppResult.Success)
         val (ver, models) = (res as AppResult.Success).value
-        assertEquals(GeminiApiVersion.V1, ver)
-        assertEquals("gemini-3.8-flash", models.first().id)
+        assertEquals(GeminiApiVersion.V1_BETA, ver)
+        assertEquals(1, models.size)
+        assertEquals("gemini-3.5-flash", models.first().id)
     }
 
     @Test

@@ -41,6 +41,7 @@ class UserPreferencesDataStore @Inject constructor(
         val INPUT_POLICY = stringPreferencesKey("input_policy")
         val SHAPE_SNAP = booleanPreferencesKey("shape_snap")
         val AI_MODEL = stringPreferencesKey("ai_model")
+        val AI_FALLBACK_MODEL = stringPreferencesKey("ai_fallback_model")
         val AI_MODE = stringPreferencesKey("ai_mode")
         val AI_PROVIDER_TYPE = stringPreferencesKey("ai_provider_type")
         val AI_API_VERSION = stringPreferencesKey("ai_api_version")
@@ -75,11 +76,12 @@ class UserPreferencesDataStore @Inject constructor(
             inputPolicy = runCatching { InputPolicy.valueOf(p[Keys.INPUT_POLICY] ?: "STYLUS_DRAW_FINGER_PAN") }
                 .getOrDefault(InputPolicy.STYLUS_DRAW_FINGER_PAN),
             shapeSnapEnabled = p[Keys.SHAPE_SNAP] ?: true,
-            aiModel = p[Keys.AI_MODEL].orEmpty().trim(),
+            aiModel = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(p[Keys.AI_MODEL]),
+            aiFallbackModel = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(p[Keys.AI_FALLBACK_MODEL]),
             aiConnectionMode = runCatching { AiConnectionMode.valueOf(p[Keys.AI_MODE] ?: "BYOK_DIRECT") }
                 .getOrDefault(AiConnectionMode.BYOK_DIRECT),
-            aiProviderType = p[Keys.AI_PROVIDER_TYPE]?.takeIf { it.isNotBlank() } ?: "GEMINI_DEVELOPER_API",
-            aiApiVersion = p[Keys.AI_API_VERSION]?.takeIf { it == "v1" || it == "v1beta" } ?: "v1beta",
+            aiProviderType = "GEMINI_DEVELOPER_API",
+            aiApiVersion = com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION,
             discoveredModelsJson = p[Keys.DISCOVERED_MODELS_JSON] ?: "[]",
             lastVerifiedModelAt = p[Keys.LAST_VERIFIED_MODEL_AT] ?: 0L,
             vertexProjectId = p[Keys.VERTEX_PROJECT_ID] ?: "",
@@ -105,6 +107,35 @@ class UserPreferencesDataStore @Inject constructor(
         )
     }
 
+    /**
+     * Startup auto-migration: replaces legacy, empty, or malformed Gemini model identifiers
+     * inside DataStore ONLY, preserving all other preferences and never touching the Keystore key.
+     */
+    suspend fun migrateLegacyModelIfNeeded() {
+        context.settingsDataStore.edit { p ->
+            val rawPrimary = p[Keys.AI_MODEL]
+            val migratedPrimary = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(rawPrimary)
+            if (rawPrimary != migratedPrimary) {
+                p[Keys.AI_MODEL] = migratedPrimary
+                // Previous verification timestamp belongs to the old model, so clear it honestly.
+                if (com.dryaqeen.app.core.ai.GeminiConfig.isLegacyOrInvalidModel(rawPrimary)) {
+                    p[Keys.LAST_VERIFIED_MODEL_AT] = 0L
+                }
+            }
+            val rawFallback = p[Keys.AI_FALLBACK_MODEL]
+            val migratedFallback = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(rawFallback)
+            if (rawFallback != migratedFallback) {
+                p[Keys.AI_FALLBACK_MODEL] = migratedFallback
+            }
+            if (p[Keys.AI_API_VERSION] != com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION) {
+                p[Keys.AI_API_VERSION] = com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION
+            }
+            if (p[Keys.AI_PROVIDER_TYPE] != "GEMINI_DEVELOPER_API") {
+                p[Keys.AI_PROVIDER_TYPE] = "GEMINI_DEVELOPER_API"
+            }
+        }
+    }
+
     suspend fun save(settings: UserSettings) {
         context.settingsDataStore.edit { p ->
             p[Keys.THEME_MODE] = settings.themeMode.name
@@ -112,10 +143,11 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.NIGHT_PRESET] = settings.nightModePreset.name
             p[Keys.INPUT_POLICY] = settings.inputPolicy.name
             p[Keys.SHAPE_SNAP] = settings.shapeSnapEnabled
-            p[Keys.AI_MODEL] = settings.aiModel.trim()
+            p[Keys.AI_MODEL] = com.dryaqeen.app.core.ai.GeminiConfig.migratePrimaryModel(settings.aiModel)
+            p[Keys.AI_FALLBACK_MODEL] = com.dryaqeen.app.core.ai.GeminiConfig.migrateFallbackModel(settings.aiFallbackModel)
             p[Keys.AI_MODE] = settings.aiConnectionMode.name
-            p[Keys.AI_PROVIDER_TYPE] = settings.aiProviderType
-            p[Keys.AI_API_VERSION] = if (settings.aiApiVersion == "v1") "v1" else "v1beta"
+            p[Keys.AI_PROVIDER_TYPE] = "GEMINI_DEVELOPER_API"
+            p[Keys.AI_API_VERSION] = com.dryaqeen.app.core.ai.GeminiConfig.API_VERSION
             p[Keys.DISCOVERED_MODELS_JSON] = settings.discoveredModelsJson
             p[Keys.LAST_VERIFIED_MODEL_AT] = settings.lastVerifiedModelAt
             p[Keys.VERTEX_PROJECT_ID] = settings.vertexProjectId.trim()

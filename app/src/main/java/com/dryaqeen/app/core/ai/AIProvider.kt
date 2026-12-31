@@ -66,6 +66,18 @@ enum class AiConnectionState(val labelAr: String) {
     NO_INTERNET("لا يوجد اتصال بالإنترنت"),
 }
 
+/**
+ * Exact 5 connection states displayed in Gemini Connection Center.
+ * Never reports VERIFIED_CONNECTED until a real HTTP 200 generation reply with non-blank text succeeds.
+ */
+enum class GeminiConnectionUiState(val labelAr: String) {
+    NO_KEY("لا يوجد مفتاح"),
+    SAVED_UNTESTED("مفتاح محفوظ لم يختبر"),
+    TESTING("جاري الاختبار"),
+    VERIFIED_CONNECTED("متصل وموثق"),
+    FAILED("فشل الاتصال"),
+}
+
 @Serializable
 data class DiscoveredModel(
     val id: String,
@@ -77,7 +89,7 @@ data class DiscoveredModel(
     val outputTokenLimit: Int? = null,
     val supportsVision: Boolean = true,
     val supportsDocuments: Boolean = true,
-    val apiVersion: String = "v1beta",
+    val apiVersion: String = GeminiConfig.API_VERSION,
     val verifiedOk: Boolean? = null,
 )
 
@@ -91,7 +103,7 @@ interface AIProvider {
     suspend fun discoverModels(
         apiKey: String?,
         settings: UserSettings,
-        tryFallbackVersion: Boolean = true,
+        tryFallbackVersion: Boolean = false,
     ): AppResult<Pair<GeminiApiVersion, List<DiscoveredModel>>>
 
     suspend fun diagnoseConnection(
@@ -111,9 +123,9 @@ interface AIProvider {
 }
 
 /**
- * Dynamic, non-hardcoded filtering & task-aware ranking of models returned by `GET /{version}/models`.
- * Works transparently for Gemini 2.x, 3.x, 4.x, or future model lineages without baking a single
- * fixed model ID into app logic.
+ * Dynamic, non-hardcoded filtering & task-aware ranking of models returned by `GET /v1beta/models`.
+ * Prefers GeminiConfig.DEFAULT_PRIMARY_MODEL / DEFAULT_FALLBACK_MODEL when verified in the live
+ * list, otherwise ranks the newest stable multimodal Flash models automatically.
  */
 object SmartModelSelector {
 
@@ -123,14 +135,7 @@ object SmartModelSelector {
         "live-", "native-audio", "image-generation", "transcribe",
     )
 
-    fun normalizeModelId(raw: String): String {
-        var cleaned = raw.trim().trim('/')
-        // Strip accidental repeated "models/" segments so URLs never contain "models/models/..."
-        while (cleaned.startsWith("models/", ignoreCase = true)) {
-            cleaned = cleaned.substring("models/".length).trimStart('/')
-        }
-        return cleaned
-    }
+    fun normalizeModelId(raw: String): String = GeminiConfig.normalizeModelId(raw)
 
     fun isGenerateContentCandidate(info: GeminiModelInfo): Boolean {
         val methods = info.supportedGenerationMethods
@@ -143,7 +148,7 @@ object SmartModelSelector {
 
     fun toDiscoveredModel(info: GeminiModelInfo, apiVersion: GeminiApiVersion): DiscoveredModel {
         val id = normalizeModelId(info.name)
-        val lowered = "${id} ${info.description.orEmpty()}".lowercase()
+        val lowered = "$id ${info.description.orEmpty()}".lowercase()
         val supportsMultimodal = !lowered.contains("text-only")
         return DiscoveredModel(
             id = id,
@@ -160,7 +165,7 @@ object SmartModelSelector {
     }
 
     /**
-     * Parses a numeric generation score directly from the model identifier (e.g. `3.8`, `3.5`, `2.5`)
+     * Parses a numeric generation score directly from the model identifier (e.g. `3.8`, `3.5`)
      * so newer generations rank above older/retired ones automatically.
      */
     private fun versionScore(id: String): Double {
@@ -208,6 +213,42 @@ object SmartModelSelector {
 
     fun pickBestForTask(models: List<DiscoveredModel>, task: AiTaskKind): DiscoveredModel? =
         rankModels(models, task).firstOrNull { it.verifiedOk != false }
+
+    /**
+     * Resolves primary and fallback models strictly from the LIVE `GET /v1beta/models` list:
+     * 1) Prefers `GeminiConfig.DEFAULT_PRIMARY_MODEL` (`gemini-3.5-flash`) if present in the live list.
+     *    Otherwise selects the newest stable Flash model supporting generateContent + text/image inputs.
+     * 2) Prefers `GeminiConfig.DEFAULT_FALLBACK_MODEL` (`gemini-3.5-flash-lite`) if present and distinct.
+     *    Otherwise selects the next best distinct Flash model from the live list (or null if none).
+     */
+    fun resolvePrimaryAndFallback(
+        liveModels: List<DiscoveredModel>,
+        preferredPrimary: String = GeminiConfig.DEFAULT_PRIMARY_MODEL,
+        preferredFallback: String = GeminiConfig.DEFAULT_FALLBACK_MODEL,
+    ): Pair<DiscoveredModel?, DiscoveredModel?> {
+        val eligible = liveModels.filter { it.verifiedOk != false }.distinctBy { it.id }
+        if (eligible.isEmpty()) return null to null
+
+        val normPrimary = normalizeModelId(preferredPrimary)
+        val normFallback = normalizeModelId(preferredFallback)
+
+        val exactPrimary = eligible.firstOrNull { it.id.equals(normPrimary, ignoreCase = true) }
+        val multimodalRanked = rankModels(eligible, AiTaskKind.VISION_IMAGE)
+        val primary = exactPrimary
+            ?: multimodalRanked.firstOrNull { "flash" in it.id.lowercase() && "preview" !in it.id.lowercase() && "exp" !in it.id.lowercase() }
+            ?: multimodalRanked.firstOrNull { "flash" in it.id.lowercase() }
+            ?: multimodalRanked.firstOrNull()
+
+        val fallbackCandidates = eligible.filterNot { it.id.equals(primary?.id, ignoreCase = true) }
+        val exactFallback = fallbackCandidates.firstOrNull { it.id.equals(normFallback, ignoreCase = true) }
+        val fallbackRanked = rankModels(fallbackCandidates, AiTaskKind.CHAT_EXPLAIN)
+        val fallback = exactFallback
+            ?: fallbackRanked.firstOrNull { "flash-lite" in it.id.lowercase() && "preview" !in it.id.lowercase() }
+            ?: fallbackRanked.firstOrNull { "flash" in it.id.lowercase() && "preview" !in it.id.lowercase() }
+            ?: fallbackRanked.firstOrNull()
+
+        return primary to fallback
+    }
 }
 
 /**

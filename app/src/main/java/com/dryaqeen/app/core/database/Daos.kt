@@ -18,6 +18,9 @@ interface SettingsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: UserSettingsEntity)
+
+    @Query("UPDATE user_settings SET aiModel = :modelId WHERE id = 1")
+    suspend fun updateAiModel(modelId: String)
 }
 
 @Dao
