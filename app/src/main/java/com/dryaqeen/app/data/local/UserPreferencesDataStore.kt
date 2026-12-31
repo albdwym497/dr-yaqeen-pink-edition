@@ -55,6 +55,8 @@ class UserPreferencesDataStore @Inject constructor(
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val WIFI_ONLY_SYNC = booleanPreferencesKey("wifi_only_sync")
+        val CELEBRATION_SOUND = booleanPreferencesKey("celebration_sound")
+        val QUIET_HOURS = booleanPreferencesKey("quiet_hours")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { p ->
@@ -84,6 +86,8 @@ class UserPreferencesDataStore @Inject constructor(
                 .getOrDefault(DisplayMode.AUTO),
             autoSyncEnabled = p[Keys.AUTO_SYNC] ?: true,
             wifiOnlySync = p[Keys.WIFI_ONLY_SYNC] ?: true,
+            celebrationSoundEnabled = p[Keys.CELEBRATION_SOUND] ?: true,
+            quietHoursEnabled = p[Keys.QUIET_HOURS] ?: true,
         )
     }
 
@@ -109,6 +113,8 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.DISPLAY_MODE] = settings.displayMode.name
             p[Keys.AUTO_SYNC] = settings.autoSyncEnabled
             p[Keys.WIFI_ONLY_SYNC] = settings.wifiOnlySync
+            p[Keys.CELEBRATION_SOUND] = settings.celebrationSoundEnabled
+            p[Keys.QUIET_HOURS] = settings.quietHoursEnabled
         }
     }
 }

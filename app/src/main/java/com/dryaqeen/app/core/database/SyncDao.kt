@@ -40,4 +40,27 @@ interface SyncDao {
 
     @Query("DELETE FROM cloud_accounts WHERE uid = :uid")
     suspend fun deleteAccount(uid: String)
+
+    // v4 Smart Reminders
+    @Query("SELECT * FROM study_reminders ORDER BY isCompleted ASC, triggerAtMillis ASC")
+    fun observeReminders(): Flow<List<StudyReminderEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReminder(reminder: StudyReminderEntity): Long
+
+    @Query("UPDATE study_reminders SET isCompleted = :completed WHERE id = :id")
+    suspend fun markReminderCompleted(id: Long, completed: Boolean)
+
+    @Query("DELETE FROM study_reminders WHERE id = :id")
+    suspend fun deleteReminder(id: Long)
+
+    // v4 Sync Audit Log
+    @Query("SELECT * FROM sync_log ORDER BY timestamp DESC LIMIT 100")
+    fun observeSyncLogs(): Flow<List<SyncLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSyncLog(entry: SyncLogEntity): Long
+
+    @Query("DELETE FROM sync_log")
+    suspend fun clearSyncLogs()
 }

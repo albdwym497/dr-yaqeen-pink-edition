@@ -20,6 +20,8 @@ data class GeminiContent(
 data class GeminiPart(
     val text: String? = null,
     val inlineData: GeminiInlineData? = null,
+    /** Gemini 2.5+ marks internal reasoning tokens with thought=true; ignore them when reading final output. */
+    val thought: Boolean? = null,
 )
 
 @Serializable
@@ -30,9 +32,10 @@ data class GeminiInlineData(
 
 @Serializable
 data class GeminiGenerationConfig(
-    val temperature: Float = 0.25f,
-    val maxOutputTokens: Int = 2048,
-    val responseMimeType: String? = "application/json",
+    val temperature: Float? = null,
+    val maxOutputTokens: Int? = null,
+    /** Pass "application/json" explicitly ONLY for structured JSON calls; null for plain text. */
+    val responseMimeType: String? = null,
 )
 
 @Serializable
@@ -48,10 +51,22 @@ data class GeminiCandidate(
 )
 
 @Serializable
+data class GeminiErrorEnvelope(
+    val error: GeminiErrorBody? = null,
+)
+
+@Serializable
 data class GeminiErrorBody(
     val code: Int? = null,
     val message: String? = null,
     val status: String? = null,
+    val details: List<GeminiErrorDetail> = emptyList(),
+)
+
+@Serializable
+data class GeminiErrorDetail(
+    val reason: String? = null,
+    val domain: String? = null,
 )
 
 @Serializable

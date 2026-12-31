@@ -416,6 +416,23 @@ class AiRepositoryImpl @Inject constructor(
         geminiClient.testConnection(key, settings)
     }
 
+    override suspend fun diagnoseConnection(overrideKey: String?): com.dryaqeen.app.core.ai.GeminiDiagnosticResult =
+        withContext(dispatchers.io) {
+            val settings = preferences.settingsFlow.first()
+            val key = overrideKey?.takeIf { it.isNotBlank() } ?: apiKeyStore.getKey()
+            geminiClient.diagnoseConnection(key, settings)
+        }
+
+    override suspend fun runLearningPrompt(
+        systemPrompt: String,
+        userPrompt: String,
+        imagePngBytes: ByteArray?,
+    ): AppResult<String> = withContext(dispatchers.io) {
+        val settings = preferences.settingsFlow.first()
+        val key = apiKeyStore.getKey()
+        geminiClient.runLearningPrompt(key, settings, systemPrompt, userPrompt, imagePngBytes)
+    }
+
     override suspend fun explainSelection(
         selectedText: String,
         imagePngBytes: ByteArray?,

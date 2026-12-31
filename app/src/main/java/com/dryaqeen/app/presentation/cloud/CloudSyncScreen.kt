@@ -93,6 +93,7 @@ data class CloudSyncUiState(
     val accounts: List<CloudAccountEntity> = emptyList(),
     val queue: List<SyncQueueEntity> = emptyList(),
     val conflicts: List<SyncConflictEntity> = emptyList(),
+    val syncLogs: List<com.dryaqeen.app.core.database.SyncLogEntity> = emptyList(),
     val documentsBytes: Long = 0L,
     val audioBytes: Long = 0L,
     val exportsBytes: Long = 0L,
@@ -131,6 +132,9 @@ class CloudSyncViewModel @Inject constructor(
         }
         viewModelScope.launch {
             syncDao.observeOpenConflicts().collect { c -> _uiState.update { it.copy(conflicts = c) } }
+        }
+        viewModelScope.launch {
+            syncDao.observeSyncLogs().collect { logs -> _uiState.update { it.copy(syncLogs = logs) } }
         }
         refreshStorageUsage()
     }
@@ -243,7 +247,7 @@ fun CloudSyncScreen(
                             DrYaqeenLogo(compact = true)
                             UltimateBadgePill(state.syncState.labelAr)
                         }
-                        Text("الحساب السحابي والمزامنة", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("My Cloud — عالم يقين السحابي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(
                             "مزامنة آمنة ومعزولة لكل حساب Google (موادك، ملاحظاتك، جداولك، بطاقاتك، ملفاتك) مع حل ذكي للتعارضات دون حذف أي تعديل.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -362,6 +366,19 @@ fun CloudSyncScreen(
                                 OutlinedButton(onClick = { viewModel.resolveConflict(conflict, ConflictResolutionChoice.KEEP_REMOTE) }) { Text("اعتماد السحابي") }
                                 OutlinedButton(onClick = { viewModel.resolveConflict(conflict, ConflictResolutionChoice.KEEP_BOTH_COPY) }) { Text("حفظ النسختين") }
                             }
+                        }
+                    }
+                }
+            }
+            if (state.syncLogs.isNotEmpty()) {
+                item {
+                    Text("سجل عمليات المزامنة (${state.syncLogs.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                items(state.syncLogs.take(20), key = { it.id }) { log ->
+                    Pink3DCard(elevationDp = 3.dp, contentPadding = PaddingValues(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("${log.action} · ${log.status}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text(log.detailAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

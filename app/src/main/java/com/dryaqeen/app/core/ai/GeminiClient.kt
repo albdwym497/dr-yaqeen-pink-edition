@@ -4,6 +4,7 @@ import com.dryaqeen.app.core.common.AppResult
 import com.dryaqeen.app.core.common.ErrorCode
 import com.dryaqeen.app.core.network.GeminiApiService
 import com.dryaqeen.app.core.network.GeminiContent
+import com.dryaqeen.app.core.network.GeminiErrorEnvelope
 import com.dryaqeen.app.core.network.GeminiExplanationPayload
 import com.dryaqeen.app.core.network.GeminiGenerationConfig
 import com.dryaqeen.app.core.network.GeminiInlineData
@@ -24,10 +25,40 @@ import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class GeminiDiagStatus(val labelAr: String) {
+    CONNECTED("متصل بنجاح"),
+    INVALID_API_KEY("مفتاح API غير صالح"),
+    PERMISSION_DENIED("صلاحية مرفوضة"),
+    API_NOT_ENABLED("الخدمة غير مفعّلة في المشروع"),
+    MODEL_NOT_FOUND("النموذج غير موجود"),
+    QUOTA_EXCEEDED("تم تجاوز الحصة (Quota)"),
+    BILLING_REQUIRED("يتطلب تفعيل الفوترة"),
+    NETWORK_ERROR("خطأ في الشبكة"),
+    TIMEOUT("انتهت مهلة الاتصال"),
+    APP_CHECK_FAILURE("فشل App Check"),
+    MALFORMED_RESPONSE("استجابة غير صالحة"),
+    MISSING_KEY("لا يوجد مفتاح API"),
+}
+
+data class GeminiDiagnosticResult(
+    val isSuccess: Boolean,
+    val status: GeminiDiagStatus,
+    val modelUsed: String,
+    val latencyMs: Long,
+    val sampleReply: String? = null,
+    val errorDetailAr: String? = null,
+    val httpCode: Int? = null,
+)
+
 /**
- * Isolated AI engine responsible for building Gemini requests, retrying transient failures,
- * mapping HTTP/auth/quota/network errors cleanly, sanitizing SVG diagrams, and parsing JSON.
- * Zero ViewModel or Compose coupling.
+ * Repaired, isolated Gemini AI engine.
+ * Fixes root causes identified in the v2.0 audit:
+ * 1) Explicit `responseMimeType = "application/json"` ONLY on JSON calls (previously dropped by encodeDefaults=false).
+ * 2) `maxOutputTokens = 512` on diagnostic ping so Gemini 2.5 thinking tokens never starve output text.
+ * 3) Filters out internal `thought=true` parts before extracting the visible model answer.
+ * 4) Normalizes model names (strips accidental `models/` prefix).
+ * 5) Parses exact Google API error envelopes (`error.message`, `error.status`, `details.reason`)
+ *    into 10 distinct actionable Arabic diagnostics without ever logging the API key.
  */
 @Singleton
 class GeminiClient @Inject constructor(
@@ -38,8 +69,11 @@ class GeminiClient @Inject constructor(
         isLenient = true
     }
 
+    fun normalizeModelName(raw: String): String =
+        raw.trim().removePrefix("models/").ifBlank { "gemini-2.5-flash" }
+
     fun buildEndpointUrl(settings: UserSettings): AppResult<String> {
-        val model = settings.aiModel.trim().ifBlank { "gemini-2.5-flash" }
+        val model = normalizeModelName(settings.aiModel)
         return when (settings.aiConnectionMode) {
             AiConnectionMode.BYOK_DIRECT ->
                 AppResult.Success("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
@@ -57,25 +91,114 @@ class GeminiClient @Inject constructor(
         }
     }
 
-    suspend fun testConnection(apiKey: String?, settings: UserSettings): AppResult<String> {
-        val key = apiKey.orEmpty().trim()
+    suspend fun diagnoseConnection(apiKey: String?, settings: UserSettings): GeminiDiagnosticResult {
+        val started = System.currentTimeMillis()
+        val key = apiKey.orEmpty().replace("\\s+".toRegex(), "")
+        val model = normalizeModelName(settings.aiModel)
         if (settings.aiConnectionMode == AiConnectionMode.BYOK_DIRECT && key.isEmpty()) {
-            return AppResult.Error("لم يتم إدخال مفتاح Gemini API بعد.", code = ErrorCode.MISSING_API_KEY)
+            return GeminiDiagnosticResult(
+                isSuccess = false,
+                status = GeminiDiagStatus.MISSING_KEY,
+                modelUsed = model,
+                latencyMs = 0L,
+                errorDetailAr = "لم يتم إدخال مفتاح Gemini API بعد. أدخلي مفتاحك من Google AI Studio (وليس Firebase API Key).",
+            )
         }
-        val urlResult = buildEndpointUrl(settings)
-        if (urlResult is AppResult.Error) return urlResult
-        val url = (urlResult as AppResult.Success).value
-
+        val urlRes = buildEndpointUrl(settings)
+        if (urlRes is AppResult.Error) {
+            return GeminiDiagnosticResult(
+                isSuccess = false,
+                status = GeminiDiagStatus.INVALID_API_KEY,
+                modelUsed = model,
+                latencyMs = 0L,
+                errorDetailAr = urlRes.messageAr,
+            )
+        }
+        val url = (urlRes as AppResult.Success).value
         val request = GeminiRequest(
-            contents = listOf(GeminiContent(role = "user", parts = listOf(GeminiPart(text = "Reply strictly with {\"status\":\"ok\"}")))),
-            generationConfig = GeminiGenerationConfig(temperature = 0f, maxOutputTokens = 32),
+            contents = listOf(
+                GeminiContent(
+                    role = "user",
+                    parts = listOf(GeminiPart(text = "اشرح وظيفة Mitochondria في الخلية البشرية بجملتين باللغة العربية مع إبقاء المصطلح الإنجليزي.")),
+                ),
+            ),
+            // 512 tokens guarantees room for Gemini 2.5 internal thinking tokens + visible Arabic reply
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.2f,
+                maxOutputTokens = 512,
+                responseMimeType = null,
+            ),
         )
-        return executeWithRetry(url, key, request).let { result ->
-            when (result) {
-                is AppResult.Success -> AppResult.Success("تم الاتصال بنجاح بالنموذج ${settings.aiModel}.")
-                is AppResult.Error -> result
-            }
+        return when (val res = executeWithRetry(url, key, request, maxAttempts = 1)) {
+            is AppResult.Success -> GeminiDiagnosticResult(
+                isSuccess = true,
+                status = GeminiDiagStatus.CONNECTED,
+                modelUsed = model,
+                latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(1L),
+                sampleReply = res.value.trim(),
+            )
+            is AppResult.Error -> GeminiDiagnosticResult(
+                isSuccess = false,
+                status = classifyErrorStatus(res.messageAr, res.code),
+                modelUsed = model,
+                latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(1L),
+                errorDetailAr = res.messageAr,
+            )
         }
+    }
+
+    suspend fun testConnection(apiKey: String?, settings: UserSettings): AppResult<String> {
+        val diag = diagnoseConnection(apiKey, settings)
+        return if (diag.isSuccess) {
+            AppResult.Success("متصل بنجاح بـ ${diag.modelUsed} (${diag.latencyMs} ms)\nالرد التجريبي: ${diag.sampleReply?.take(180)}")
+        } else {
+            val code = when (diag.status) {
+                GeminiDiagStatus.MISSING_KEY -> ErrorCode.MISSING_API_KEY
+                GeminiDiagStatus.INVALID_API_KEY, GeminiDiagStatus.PERMISSION_DENIED -> ErrorCode.AUTH_FAILED
+                GeminiDiagStatus.MODEL_NOT_FOUND -> ErrorCode.NOT_FOUND
+                GeminiDiagStatus.QUOTA_EXCEEDED -> ErrorCode.QUOTA_EXCEEDED
+                GeminiDiagStatus.TIMEOUT -> ErrorCode.TIMEOUT
+                GeminiDiagStatus.MALFORMED_RESPONSE -> ErrorCode.INVALID_RESPONSE
+                else -> ErrorCode.NETWORK_UNAVAILABLE
+            }
+            AppResult.Error(diag.errorDetailAr ?: diag.status.labelAr, code = code)
+        }
+    }
+
+    suspend fun runLearningPrompt(
+        apiKey: String?,
+        settings: UserSettings,
+        systemPrompt: String,
+        userPrompt: String,
+        imagePngBytes: ByteArray? = null,
+    ): AppResult<String> {
+        val key = apiKey.orEmpty().replace("\\s+".toRegex(), "")
+        if (settings.aiConnectionMode == AiConnectionMode.BYOK_DIRECT && key.isEmpty()) {
+            return AppResult.Error("أدخلي مفتاح Gemini API في مركز الاتصال أولاً.", code = ErrorCode.MISSING_API_KEY)
+        }
+        val urlRes = buildEndpointUrl(settings)
+        if (urlRes is AppResult.Error) return urlRes
+        val url = (urlRes as AppResult.Success).value
+
+        val parts = mutableListOf(GeminiPart(text = userPrompt.take(6500)))
+        if (imagePngBytes != null && imagePngBytes.isNotEmpty()) {
+            parts += GeminiPart(
+                inlineData = GeminiInlineData(
+                    mimeType = "image/png",
+                    data = Base64.getEncoder().encodeToString(imagePngBytes),
+                ),
+            )
+        }
+        val request = GeminiRequest(
+            systemInstruction = GeminiContent(parts = listOf(GeminiPart(text = systemPrompt))),
+            contents = listOf(GeminiContent(role = "user", parts = parts)),
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.35f,
+                maxOutputTokens = 2048,
+                responseMimeType = null,
+            ),
+        )
+        return executeWithRetry(url, key, request)
     }
 
     suspend fun explainSelection(
@@ -88,7 +211,7 @@ class GeminiClient @Inject constructor(
         pageId: Long?,
         subjectId: Long?,
     ): AppResult<AiExplanation> {
-        val key = apiKey.orEmpty().trim()
+        val key = apiKey.orEmpty().replace("\\s+".toRegex(), "")
         if (settings.aiConnectionMode == AiConnectionMode.BYOK_DIRECT && key.isEmpty()) {
             return AppResult.Error("أدخلي مفتاح Gemini API من الإعدادات أولاً.", code = ErrorCode.MISSING_API_KEY)
         }
@@ -120,7 +243,11 @@ class GeminiClient @Inject constructor(
         val request = GeminiRequest(
             systemInstruction = GeminiContent(parts = listOf(GeminiPart(text = MedicalSystemPrompt.POINT_TO_EXPLAIN_SYSTEM))),
             contents = listOf(GeminiContent(role = "user", parts = parts)),
-            generationConfig = GeminiGenerationConfig(temperature = 0.25f, maxOutputTokens = 2048),
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.25f,
+                maxOutputTokens = 2500,
+                responseMimeType = "application/json",
+            ),
         )
 
         return when (val raw = executeWithRetry(url, key, request)) {
@@ -145,7 +272,7 @@ class GeminiClient @Inject constructor(
         documentTitle: String,
         count: Int,
     ): AppResult<List<McqQuestion>> {
-        val key = apiKey.orEmpty().trim()
+        val key = apiKey.orEmpty().replace("\\s+".toRegex(), "")
         if (settings.aiConnectionMode == AiConnectionMode.BYOK_DIRECT && key.isEmpty()) {
             return AppResult.Error("أدخلي مفتاح Gemini API من الإعدادات أولاً.", code = ErrorCode.MISSING_API_KEY)
         }
@@ -166,7 +293,11 @@ class GeminiClient @Inject constructor(
                     ),
                 ),
             ),
-            generationConfig = GeminiGenerationConfig(temperature = 0.3f, maxOutputTokens = 2500),
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.3f,
+                maxOutputTokens = 3000,
+                responseMimeType = "application/json",
+            ),
         )
 
         return when (val raw = executeWithRetry(url, key, request)) {
@@ -182,7 +313,7 @@ class GeminiClient @Inject constructor(
         itemsText: String,
         language: String,
     ): AppResult<String> {
-        val key = apiKey.orEmpty().trim()
+        val key = apiKey.orEmpty().replace("\\s+".toRegex(), "")
         if (settings.aiConnectionMode == AiConnectionMode.BYOK_DIRECT && key.isEmpty()) {
             return AppResult.Error("أدخلي مفتاح Gemini API من الإعدادات أولاً.", code = ErrorCode.MISSING_API_KEY)
         }
@@ -201,10 +332,69 @@ class GeminiClient @Inject constructor(
                     ),
                 ),
             ),
-            generationConfig = GeminiGenerationConfig(temperature = 0.45f, maxOutputTokens = 1024),
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.45f,
+                maxOutputTokens = 1024,
+                responseMimeType = null,
+            ),
         )
 
         return executeWithRetry(url, key, request)
+    }
+
+    internal fun parseErrorBody(httpCode: Int, rawErrorBody: String?): Pair<GeminiDiagStatus, String> {
+        val parsed = runCatching {
+            if (rawErrorBody.isNullOrBlank()) null
+            else json.decodeFromString<GeminiErrorEnvelope>(rawErrorBody).error
+        }.getOrNull()
+        val msg = parsed?.message.orEmpty()
+        val statusStr = parsed?.status.orEmpty()
+        val reasons = parsed?.details?.mapNotNull { it.reason }.orEmpty()
+        val lowered = "$msg $statusStr ${reasons.joinToString(" ")}".lowercase()
+
+        return when {
+            "api_key_invalid" in lowered || "api key not valid" in lowered ->
+                GeminiDiagStatus.INVALID_API_KEY to
+                    "مفتاح Gemini API غير صالح ($httpCode). تأكدي من نسخ المفتاح من Google AI Studio دون فراغات، ولا تستخدمي Firebase API Key."
+            "service_disabled" in lowered || "has not been used in project" in lowered || "api has not been enabled" in lowered ->
+                GeminiDiagStatus.API_NOT_ENABLED to
+                    "خدمة Generative Language API غير مفعّلة في هذا المشروع ($httpCode). فعّليها من Google Cloud Console أو أنشئي مفتاحاً مباشراً من AI Studio."
+            "billing" in lowered ->
+                GeminiDiagStatus.BILLING_REQUIRED to
+                    "الحساب يتطلب تفعيل الفوترة لاستخدام هذا النموذج أو الحصة ($httpCode)."
+            "app check" in lowered || "app_check" in lowered ->
+                GeminiDiagStatus.APP_CHECK_FAILURE to
+                    "فشل التحقق من App Check ($httpCode). راجعي بصمات SHA وإعداد Firebase App Check."
+            httpCode == 404 || "not found" in lowered || "is not supported" in lowered ->
+                GeminiDiagStatus.MODEL_NOT_FOUND to
+                    "النموذج غير متاح في المسار المحدد ($httpCode). جرّبي اختيار gemini-2.5-flash أو gemini-2.0-flash. (${msg.take(120)})"
+            httpCode == 429 || "quota" in lowered || "resource_exhausted" in lowered ->
+                GeminiDiagStatus.QUOTA_EXCEEDED to
+                    "تم تجاوز الحصة أو معدل الطلبات لخدمة Gemini ($httpCode). انتظري دقيقة أو تحققي من حدود حسابك. (${msg.take(100)})"
+            httpCode == 401 || httpCode == 403 ->
+                GeminiDiagStatus.PERMISSION_DENIED to
+                    "رُفضت الصلاحية ($httpCode). قد يكون المفتاح مقيّداً بحزمة أخرى أو IP أو مشروع مختلف. (${msg.take(120)})"
+            httpCode == 400 ->
+                GeminiDiagStatus.MALFORMED_RESPONSE to
+                    "رفض الخادم صيغة الطلب ($httpCode): ${msg.take(160)}"
+            else ->
+                GeminiDiagStatus.NETWORK_ERROR to
+                    "خطأ HTTP $httpCode من الخادم${if (msg.isNotBlank()) ": ${msg.take(140)}" else "."}"
+        }
+    }
+
+    internal fun classifyErrorStatus(messageAr: String, code: ErrorCode): GeminiDiagStatus = when {
+        "غير صالح" in messageAr -> GeminiDiagStatus.INVALID_API_KEY
+        "غير مفعّلة" in messageAr -> GeminiDiagStatus.API_NOT_ENABLED
+        "الفوترة" in messageAr -> GeminiDiagStatus.BILLING_REQUIRED
+        "App Check" in messageAr -> GeminiDiagStatus.APP_CHECK_FAILURE
+        "غير متاح" in messageAr || code == ErrorCode.NOT_FOUND -> GeminiDiagStatus.MODEL_NOT_FOUND
+        code == ErrorCode.QUOTA_EXCEEDED -> GeminiDiagStatus.QUOTA_EXCEEDED
+        code == ErrorCode.AUTH_FAILED -> GeminiDiagStatus.PERMISSION_DENIED
+        code == ErrorCode.TIMEOUT -> GeminiDiagStatus.TIMEOUT
+        code == ErrorCode.INVALID_RESPONSE -> GeminiDiagStatus.MALFORMED_RESPONSE
+        code == ErrorCode.MISSING_API_KEY -> GeminiDiagStatus.MISSING_KEY
+        else -> GeminiDiagStatus.NETWORK_ERROR
     }
 
     internal fun parseExplanation(
@@ -246,7 +436,7 @@ class GeminiClient @Inject constructor(
             )
         }.getOrElse {
             AppResult.Error(
-                "تعذر تحليل استجابة Gemini بصيغة JSON منظمة. حاولي إعادة الطلب.",
+                "تعذر تحليل استجابة Gemini بصيغة JSON منظمة. حاولي إعادة الطلب أو تغيير النموذج.",
                 cause = it,
                 code = ErrorCode.INVALID_RESPONSE,
             )
@@ -315,40 +505,45 @@ class GeminiClient @Inject constructor(
             try {
                 val response = api.generateContent(url, apiKey, request)
                 if (response.isSuccessful) {
-                    val text = response.body()?.candidates?.firstOrNull()?.content?.parts
-                        ?.firstOrNull { !it.text.isNullOrBlank() }?.text
+                    val parts = response.body()?.candidates?.firstOrNull()?.content?.parts.orEmpty()
+                    // Prefer non-thinking final answer parts (Gemini 2.5+)
+                    val text = parts.firstOrNull { it.thought != true && !it.text.isNullOrBlank() }?.text
+                        ?: parts.lastOrNull { !it.text.isNullOrBlank() }?.text
+                    val finishReason = response.body()?.candidates?.firstOrNull()?.finishReason
                     return if (!text.isNullOrBlank()) {
                         AppResult.Success(text)
                     } else {
-                        AppResult.Error("عاد الخادم باستجابة فارغة.", code = ErrorCode.INVALID_RESPONSE)
+                        AppResult.Error(
+                            "عاد الخادم باستجابة فارغة${if (finishReason != null) " (سبب التوقف: $finishReason)" else ""}.",
+                            code = ErrorCode.INVALID_RESPONSE,
+                        )
                     }
                 }
 
                 val code = response.code()
-                return when (code) {
-                    401, 403 -> AppResult.Error("مفتاح API غير صالح أو لا يملك الصلاحية المطلوبة ($code).", code = ErrorCode.AUTH_FAILED)
-                    404 -> AppResult.Error("النموذج المطلوب غير متاح في المسار المحدد ($code). تحققي من اسم النموذج بالإعدادات.", code = ErrorCode.NOT_FOUND)
-                    429 -> AppResult.Error("تم تجاوز الحصة أو معدل الطلبات لخدمة Gemini ($code).", code = ErrorCode.QUOTA_EXCEEDED)
-                    400 -> AppResult.Error("الطلب غير صالح ($code). تحققي من المحتوى المحدد أو إعدادات النموذج.", code = ErrorCode.INVALID_FORMAT)
-                    in 500..599 -> {
-                        lastError = AppResult.Error("خطأ مؤقت في خادم Gemini ($code).", code = ErrorCode.NETWORK_UNAVAILABLE)
-                        if (attempt < maxAttempts) {
-                            delay(700L * attempt)
-                            continue
-                        }
-                        lastError
-                    }
-                    else -> AppResult.Error("فشل الطلب برمز HTTP $code.", code = ErrorCode.UNKNOWN)
+                val errBody = runCatching { response.errorBody()?.string() }.getOrNull()
+                if (code in 500..599 && attempt < maxAttempts) {
+                    delay(700L * attempt)
+                    continue
                 }
+                val (status, message) = parseErrorBody(code, errBody)
+                val mappedCode = when (status) {
+                    GeminiDiagStatus.INVALID_API_KEY, GeminiDiagStatus.PERMISSION_DENIED -> ErrorCode.AUTH_FAILED
+                    GeminiDiagStatus.MODEL_NOT_FOUND -> ErrorCode.NOT_FOUND
+                    GeminiDiagStatus.QUOTA_EXCEEDED -> ErrorCode.QUOTA_EXCEEDED
+                    GeminiDiagStatus.MALFORMED_RESPONSE -> ErrorCode.INVALID_RESPONSE
+                    else -> ErrorCode.NETWORK_UNAVAILABLE
+                }
+                return AppResult.Error(message, code = mappedCode)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: SocketTimeoutException) {
                 lastError = AppResult.Error("انتهت مهلة الاتصال بخدمة Gemini. تحققي من سرعة الشبكة.", e, ErrorCode.TIMEOUT)
                 if (attempt < maxAttempts) delay(700L * attempt)
             } catch (e: IOException) {
-                return AppResult.Error("لا يوجد اتصال بالإنترنت أو تعذر الوصول إلى الخادم.", e, ErrorCode.NETWORK_UNAVAILABLE)
+                return AppResult.Error("لا يوجد اتصال بالإنترنت أو تعذر الوصول إلى generativelanguage.googleapis.com.", e, ErrorCode.NETWORK_UNAVAILABLE)
             } catch (e: Exception) {
-                return AppResult.Error("حدث خطأ غير متوقع أثناء الاتصال بـ Gemini.", e, ErrorCode.UNKNOWN)
+                return AppResult.Error("حدث خطأ غير متوقع أثناء الاتصال بـ Gemini: ${e.javaClass.simpleName}.", e, ErrorCode.UNKNOWN)
             }
         }
         return lastError

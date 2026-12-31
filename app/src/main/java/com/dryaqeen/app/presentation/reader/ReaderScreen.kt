@@ -153,6 +153,8 @@ fun ReaderScreen(
     var showThumbnails by remember { mutableStateOf(false) }
     var fullScreen by remember { mutableStateOf(false) }
     var showTextBoxDialog by remember { mutableStateOf(false) }
+    var showUnderstandingSheet by remember { mutableStateOf(false) }
+    var showCompareDialog by remember { mutableStateOf(false) }
     var toolbarExpanded by remember { mutableStateOf(true) }
     var toolbarOffsetX by remember { mutableFloatStateOf(0f) }
     var toolbarOffsetY by remember { mutableFloatStateOf(0f) }
@@ -407,6 +409,86 @@ fun ReaderScreen(
                                     viewModel.exportCurrentPageWithMargin()
                                 },
                             )
+                        }
+                    }
+                }
+            }
+
+            // Thin Pink 3D Lecture Progress Bar
+            if (state.pages.isNotEmpty() && !fullScreen) {
+                com.dryaqeen.app.presentation.theme.Pink3DProgressBar(
+                    progress = (state.currentPageIndex + 1).toFloat() / state.pages.size.coerceAtLeast(1),
+                    height = 5.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+
+            // Smart Immersive Reader Study Modes (Reading / Annotation / Focus / AI / Revision / Presentation)
+            AnimatedVisibility(visible = !fullScreen && state.studyMode != ReaderStudyMode.FOCUS && state.studyMode != ReaderStudyMode.PRESENTATION) {
+                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReaderStudyMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.studyMode == mode,
+                                onClick = {
+                                    viewModel.setStudyMode(mode)
+                                    if (mode == ReaderStudyMode.AI_LEARNING || mode == ReaderStudyMode.REVISION) {
+                                        showUnderstandingSheet = true
+                                    }
+                                },
+                                label = { Text(mode.labelAr, style = MaterialTheme.typography.labelMedium) },
+                            )
+                        }
+                        AssistChip(
+                            onClick = { showUnderstandingSheet = true },
+                            label = { Text("أدوات الفهم والحفظ", style = MaterialTheme.typography.labelMedium) },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                        )
+                    }
+                }
+            }
+
+            // Exit pill when in Focus or Presentation Mode
+            AnimatedVisibility(visible = state.studyMode == ReaderStudyMode.FOCUS || state.studyMode == ReaderStudyMode.PRESENTATION) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("وضع ${state.studyMode.labelAr} نشط", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = { viewModel.setStudyMode(ReaderStudyMode.ANNOTATION) }) {
+                        Text("إظهار الأدوات")
+                    }
+                }
+            }
+
+            // Return-position banner («أهلين بعودتك يا دكتورة...»)
+            state.resumePagePromptIndex?.let { resumeIdx ->
+                if (!fullScreen) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "أهلين بعودتك يا دكتورة، آخر مرة وقفنا عند الصفحة ${resumeIdx + 1}.",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { viewModel.jumpToResumePage() }) { Text("كمّلي من هنا") }
+                            IconButton(onClick = { viewModel.dismissResumeBanner() }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "إغلاق", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -1047,6 +1129,96 @@ fun ReaderScreen(
                 },
             )
         }
+
+        if (showUnderstandingSheet) {
+            AlertDialog(
+                onDismissRequest = { showUnderstandingSheet = false },
+                title = { Text("أدوات الفهم والحفظ للصفحة ${state.currentPageIndex + 1}") },
+                text = {
+                    LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val actions = listOf(
+                            "explain" to "اشرح لي هذه الصفحة ببساطة",
+                            "summarize" to "لخّص الصفحة",
+                            "keypoints" to "استخرج أهم النقاط",
+                            "terms" to "وضّح المصطلحات الطبية",
+                            "clinical" to "اربط المعلومة بحالة سريرية",
+                            "diagram" to "أنشئ رسماً تخطيطياً نصياً",
+                            "quiz" to "اختبرني في هذه الصفحة",
+                            "memorize" to "ما الذي يجب حفظه؟",
+                            "cloze" to "استرجاع نشط + Cloze (دون إنترنت)",
+                            "compare" to "ما الفرق بين مصطلحين؟",
+                        )
+                        items(actions) { (key, label) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    showUnderstandingSheet = false
+                                    if (key == "compare") showCompareDialog = true
+                                    else viewModel.runPageUnderstandingTool(key)
+                                },
+                            ) {
+                                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showUnderstandingSheet = false }) { Text("إغلاق") }
+                },
+            )
+        }
+
+        if (showCompareDialog) {
+            var termA by remember { mutableStateOf("") }
+            var termB by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showCompareDialog = false },
+                title = { Text("المقارنة بين مصطلحين أو مرضين") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(value = termA, onValueChange = { termA = it }, label = { Text("المصطلح الأول") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(value = termB, onValueChange = { termB = it }, label = { Text("المصطلح الثاني") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    Button(enabled = termA.isNotBlank() && termB.isNotBlank(), onClick = {
+                        showCompareDialog = false
+                        viewModel.runPageUnderstandingTool("compare", termA.trim(), termB.trim())
+                    }) { Text("قارن الآن") }
+                },
+                dismissButton = { TextButton(onClick = { showCompareDialog = false }) { Text("إلغاء") } },
+            )
+        }
+
+        if (state.understandingTitle != null && (state.understandingLoading || state.understandingBody != null)) {
+            AlertDialog(
+                onDismissRequest = { viewModel.clearUnderstandingResult() },
+                title = { Text(state.understandingTitle ?: "") },
+                text = {
+                    if (state.understandingLoading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                            Text("جارٍ تحليل الصفحة…")
+                        }
+                    } else {
+                        Column(modifier = Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+                            BidiMedicalText(text = state.understandingBody.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.clearUnderstandingResult() }) { Text("حسناً") }
+                },
+            )
+        }
+
+        com.dryaqeen.app.presentation.theme.LectureCelebration3DOverlay(
+            visible = state.showCelebration,
+            message = state.celebrationMessage,
+            soundEnabled = state.celebrationSoundEnabled,
+            onDismiss = { viewModel.dismissCelebration() },
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,

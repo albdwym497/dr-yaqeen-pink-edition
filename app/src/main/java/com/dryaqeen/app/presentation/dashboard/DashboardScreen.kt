@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +110,7 @@ fun DashboardScreen(
     onOpenMcq: () -> Unit,
     onOpenDictionary: () -> Unit,
     onOpenMedicalTools: () -> Unit,
+    onOpenMedicalStudio: () -> Unit = {},
     onOpenSettings: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -117,6 +119,10 @@ fun DashboardScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var newTaskText by remember { mutableStateOf("") }
+    val parallax by com.dryaqeen.app.presentation.theme.rememberDeviceParallaxOffset()
+    val todayTip = com.dryaqeen.app.domain.model.MedicalTipsCatalog.tipOfTheDay(
+        java.time.LocalDate.now().toEpochDay() + state.tipOffset,
+    )
 
     val adhkarPool = if (state.showFavoriteAdhkarOnly) state.adhkar.filter { it.isFavorite } else state.adhkar
     val activeDhikr = adhkarPool.getOrNull(state.activeDhikrIndex.coerceIn(0, (adhkarPool.size - 1).coerceAtLeast(0)))
@@ -127,9 +133,16 @@ fun DashboardScreen(
             contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Hero 3D Welcome Command Card
+            // 1. Hero 3D Welcome Command Card with real live 3D Clock + Beating Heart
             item {
-                Pink3DCard(glassmorphic = true, elevationDp = 12.dp) {
+                Pink3DCard(
+                    glassmorphic = true,
+                    elevationDp = 12.dp,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = parallax.x * 0.35f
+                        translationY = parallax.y * 0.35f
+                    },
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -138,12 +151,8 @@ fun DashboardScreen(
                         ) {
                             DrYaqeenLogo()
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Medical3DIllustrationTile(
-                                    drawableRes = R.drawable.med3d_stethoscope,
-                                    contentDescription = "سماعة د. يقين",
-                                    size = 50.dp,
-                                    animateFloat = true,
-                                )
+                                com.dryaqeen.app.presentation.theme.Interactive3DStudyClock(size = 56.dp)
+                                com.dryaqeen.app.presentation.theme.Interactive3DBeatingHeart(size = 56.dp)
                                 if (state.welcomeMessagesEnabled) {
                                     IconButton(onClick = { viewModel.nextGreeting() }) {
                                         Icon(Icons.Rounded.Refresh, contentDescription = "رسالة أخرى", tint = DeepRose)
@@ -159,7 +168,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "رسالة ${state.greetingSlot.labelAr} · قابلة للتخصيص من الإعدادات",
+                                text = "رسالة ${state.greetingSlot.labelAr} · اسحبي القلب لتدويره واضغطي للنبض",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -170,13 +179,66 @@ fun DashboardScreen(
                                 Text("استيراد محاضرة")
                             }
                             Pink3DButton(
-                                onClick = { onOpenPlanner(0) },
+                                onClick = { viewModel.buildWhatToStudyToday() },
                                 containerColor = DustyRose,
                                 lipColor = Color(0xFF9C426B),
                             ) {
                                 Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("ماذا أدرس اليوم؟")
+                                Text("شن بندرس اليوم يا أميرة؟")
                             }
+                            Pink3DButton(
+                                onClick = onOpenMedicalStudio,
+                                containerColor = Color(0xFFB35D82),
+                                lipColor = Color(0xFF7B3555),
+                            ) {
+                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("استوديو 3D الطبي")
+                            }
+                        }
+                        // Real-time progress ring synced with actual lecture completion
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            val totalLecs = (state.overview.completedLectures + state.overview.inProgressLectures + state.overview.notStartedLectures).coerceAtLeast(1)
+                            val pct = state.overview.completedLectures.toFloat() / totalLecs
+                            com.dryaqeen.app.presentation.theme.Progress3DRing(
+                                progress = pct,
+                                label = "${(pct * 100).toInt()}%",
+                                size = 70.dp,
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("تقدمك العام في المحاضرات", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${state.overview.completedLectures} مكتملة · ${state.overview.inProgressLectures} قيد الدراسة · ${state.dueReviewsToday} مراجعة مستحقة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1b. «نصيحة دكتورة المستقبل» Daily Curated Card
+            item {
+                Pink3DCard(accentColor = RoseGold, elevationDp = 6.dp, contentPadding = PaddingValues(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("نصيحة دكتورة المستقبل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DeepRose)
+                                UltimateBadgePill(todayTip.category.labelAr)
+                            }
+                            Text(todayTip.titleAr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(todayTip.bodyAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { viewModel.nextTip() }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "نصيحة أخرى", tint = DeepRose)
                         }
                     }
                 }
@@ -228,7 +290,7 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("زاد يقين", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DeepRose)
+                                    Text("طمأنينة القلب · زاد يقين", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DeepRose)
                                     activeDhikr?.let { d ->
                                         val badgeColor = when (d.category) {
                                             DhikrCategory.QURAN -> RoseSuccess
@@ -297,9 +359,11 @@ fun DashboardScreen(
                 Text("أدوات القيادة الدراسية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShortcutPill("المزامنة السحابية", Icons.Rounded.Cloud, onOpenCloudSync)
-                    ShortcutPill("زاد يقين (7 أقسام)", Icons.Rounded.AutoStories, onOpenZadYaqeen)
-                    ShortcutPill("خططي أسبوعك", Icons.Rounded.CalendarMonth) { onOpenPlanner(2) }
+                    ShortcutPill("استوديو 3D الطبي", Icons.Rounded.AutoStories, onOpenMedicalStudio)
+                    ShortcutPill("My Cloud السحابي", Icons.Rounded.Cloud, onOpenCloudSync)
+                    ShortcutPill("طمأنينة القلب", Icons.Rounded.Favorite, onOpenZadYaqeen)
+                    ShortcutPill("جدولي يا دكتورة", Icons.Rounded.CalendarMonth) { onOpenPlanner(0) }
+                    ShortcutPill("قسّمي منهجك", Icons.Rounded.Today) { onOpenPlanner(2) }
                     ShortcutPill("مؤقت Pomodoro", Icons.Rounded.Timer) { onOpenPlanner(4) }
                     ShortcutPill("البطاقات و FSRS", Icons.Rounded.Style, onOpenFlashcards)
                     ShortcutPill("أسئلة USMLE", Icons.Rounded.Quiz, onOpenMcq)
@@ -442,6 +506,53 @@ fun DashboardScreen(
                 }
             }
         }
+        // «شن بندرس اليوم يا أميرة؟» Daily Plan Suggestion Dialog
+        state.suggestedPlan?.let { plan ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { viewModel.dismissSuggestedPlan() },
+                title = { Text("شن بندرس اليوم يا أميرة؟") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(plan.greetingAr, style = MaterialTheme.typography.bodyMedium)
+                        plan.items.forEach { step ->
+                            Pink3DCard(
+                                elevationDp = 3.dp,
+                                contentPadding = PaddingValues(10.dp),
+                                onClick = step.documentId?.let { id ->
+                                    {
+                                        viewModel.dismissSuggestedPlan()
+                                        onOpenReader(id, step.pageIndex)
+                                    }
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        BidiMedicalText(text = step.titleAr, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
+                                        Text("${step.badgeAr} · ${step.estimatedMinutes} دقيقة", style = MaterialTheme.typography.labelSmall, color = DustyRose)
+                                    }
+                                    if (step.documentId != null) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "فتح", tint = DeepRose)
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            "الإجمالي المقترح: ${plan.totalEstimatedMinutes} د دراسة + ${plan.suggestedBreakMinutes} د راحة.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = RoseSuccess,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Pink3DButton(onClick = { viewModel.dismissSuggestedPlan() }) { Text("جاهزة يا أميرة") }
+                },
+            )
+        }
+
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }

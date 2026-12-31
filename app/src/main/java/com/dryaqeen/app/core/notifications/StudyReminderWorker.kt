@@ -48,8 +48,29 @@ class StudyReminderWorker @AssistedInject constructor(
         val settings = preferences.settingsFlow.first()
         val kind = inputData.getString("kind") ?: "study"
 
+        if (kind == "custom") {
+            val rid = inputData.getLong(EXTRA_REMINDER_ID, System.currentTimeMillis())
+            val title = inputData.getString(EXTRA_REMINDER_TITLE) ?: "تذكير دراسي — د. يقين"
+            val body = inputData.getString(EXTRA_REMINDER_BODY) ?: "يا أميرة، حان وقت خطوتك القادمة في الدراسة."
+            if (settings.quietHoursEnabled && SmartNotificationHelper.isWithinQuietHours(java.time.LocalTime.now().hour)) {
+                return Result.success()
+            }
+            SmartNotificationHelper.showActionableReminder(
+                context = applicationContext,
+                channelId = STUDY_CHANNEL_ID,
+                notificationId = (3000 + (rid % 500)).toInt(),
+                reminderId = rid,
+                title = title,
+                body = body,
+                soundEnabled = settings.celebrationSoundEnabled,
+                checkQuietHours = settings.quietHoursEnabled,
+            )
+            return Result.success()
+        }
+
         if (kind == "study" && !settings.studyRemindersEnabled) return Result.success()
         if (kind == "adhkar" && !settings.adhkarRemindersEnabled) return Result.success()
+        if (settings.quietHoursEnabled && SmartNotificationHelper.isWithinQuietHours(java.time.LocalTime.now().hour)) return Result.success()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -69,7 +90,7 @@ class StudyReminderWorker @AssistedInject constructor(
                     context = applicationContext,
                     channelId = ADHKAR_CHANNEL_ID,
                     notificationId = 2002,
-                    title = "زاد يومك — د. يقين",
+                    title = "طمأنينة القلب — د. يقين",
                     body = "${item.arabicText} (${item.sourceCitation})",
                 )
             }
@@ -78,14 +99,15 @@ class StudyReminderWorker @AssistedInject constructor(
             val pendingToday = assistantDao.observeTasksForDay(today).first().count { !it.isCompleted }
             val incompleteLectures = assistantDao.observeIncompleteLectures().first().size
             val body = when {
-                pendingToday > 0 -> "لديكِ $pendingToday مهام دراسية متبقية اليوم يا دكتورة يقين، ابدئي بخطوة هادئة."
+                pendingToday > 0 -> "لديكِ $pendingToday مهام دراسية متبقية اليوم يا دكتورة يقين، ابدئي ولو بعشر دقائق."
                 incompleteLectures > 0 -> "لديكِ $incompleteLectures محاضرات قيد الدراسة، يمكنكِ استكمالها الآن."
-                else -> "وقت جميل لمراجعة بطاقات اليوم أو الاطلاع على جدولك يا يقين."
+                else -> "في معلومة محتاجة مراجعة اليوم، خلينا نثبتها في ذاكرتك يا أميرة."
             }
-            showNotification(
+            SmartNotificationHelper.showActionableReminder(
                 context = applicationContext,
                 channelId = STUDY_CHANNEL_ID,
                 notificationId = 2001,
+                reminderId = 2001L,
                 title = "تذكير دراسي — د. يقين",
                 body = body,
             )

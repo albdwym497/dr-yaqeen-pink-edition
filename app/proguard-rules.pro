@@ -18,6 +18,10 @@
 # Preserve AndroidX Ink JNI classes
 -keep class androidx.ink.** { *; }
 
+# Preserve Retrofit & Gemini DTO classes under R8 release minification
+-keep class com.dryaqeen.app.core.network.** { *; }
+-keepclassmembers class com.dryaqeen.app.core.network.** { *; }
+
 # Suppress optional warning noise from pdfbox-android
 -dontwarn org.bouncycastle.**
 -dontwarn org.apache.commons.logging.**

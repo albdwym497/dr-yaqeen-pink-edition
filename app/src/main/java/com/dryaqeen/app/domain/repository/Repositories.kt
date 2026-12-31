@@ -80,6 +80,12 @@ interface ReaderRepository {
 
 interface AiRepository {
     suspend fun testConnection(): AppResult<String>
+    suspend fun diagnoseConnection(overrideKey: String? = null): com.dryaqeen.app.core.ai.GeminiDiagnosticResult
+    suspend fun runLearningPrompt(
+        systemPrompt: String,
+        userPrompt: String,
+        imagePngBytes: ByteArray? = null,
+    ): AppResult<String>
     suspend fun explainSelection(
         selectedText: String,
         imagePngBytes: ByteArray?,

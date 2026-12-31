@@ -42,8 +42,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncQueueEntity::class,
         SyncConflictEntity::class,
         CloudAccountEntity::class,
+        // v4 Smart Reminders & Sync Audit Log
+        StudyReminderEntity::class,
+        SyncLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class DrYaqeenDatabase : RoomDatabase() {
@@ -314,7 +317,49 @@ abstract class DrYaqeenDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /**
+         * Safe non-destructive migration v3 -> v4 adding actionable smart study reminders
+         * and persistent cloud sync audit logs.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `subjectId` INTEGER,
+                        `documentId` INTEGER,
+                        `triggerAtMillis` INTEGER NOT NULL,
+                        `leadMinutes` INTEGER NOT NULL,
+                        `quietHoursRespected` INTEGER NOT NULL,
+                        `soundEnabled` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_reminders_triggerAtMillis` ON `study_reminders` (`triggerAtMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_reminders_isCompleted` ON `study_reminders` (`isCompleted`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_log` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountUid` TEXT NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `detailAr` TEXT NOT NULL,
+                        `timestamp` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_log_timestamp` ON `sync_log` (`timestamp`)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         val DURABILITY_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {

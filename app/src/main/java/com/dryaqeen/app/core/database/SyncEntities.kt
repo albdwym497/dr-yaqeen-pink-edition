@@ -51,3 +51,35 @@ data class CloudAccountEntity(
     val isActive: Boolean = false,
     val lastSyncAt: Long? = null,
 )
+
+@Entity(
+    tableName = "study_reminders",
+    indices = [Index("triggerAtMillis"), Index("isCompleted")],
+)
+data class StudyReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String,
+    val subjectId: Long? = null,
+    val documentId: Long? = null,
+    val triggerAtMillis: Long,
+    val leadMinutes: Int = 10,
+    val quietHoursRespected: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val isCompleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "sync_log",
+    indices = [Index("timestamp")],
+)
+data class SyncLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountUid: String,
+    val action: String,
+    val status: String,
+    val detailAr: String,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+

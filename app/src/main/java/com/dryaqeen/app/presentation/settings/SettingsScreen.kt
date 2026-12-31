@@ -88,6 +88,8 @@ data class SettingsUiState(
     val connectionStatus: String = "لم يتم الاختبار بعد",
     val connectionOk: Boolean? = null,
     val isTesting: Boolean = false,
+    val diagResult: com.dryaqeen.app.core.ai.GeminiDiagnosticResult? = null,
+    val lastSuccessAtMillis: Long? = null,
     val backupMessage: String? = null,
     val keyMessage: String? = null,
 )
@@ -145,7 +147,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val res = settingsRepo.saveApiKey(raw)) {
                 is AppResult.Success -> _uiState.update {
-                    it.copy(hasStoredKey = true, keyMessage = "تم حفظ المفتاح مشفراً عبر Android Keystore.", connectionOk = null)
+                    it.copy(hasStoredKey = true, keyMessage = "تم حفظ المفتاح مشفراً عبر Android Keystore.", connectionOk = null, diagResult = null)
                 }
                 is AppResult.Error -> _uiState.update { it.copy(keyMessage = res.messageAr) }
             }
@@ -159,6 +161,7 @@ class SettingsViewModel @Inject constructor(
                 it.copy(
                     hasStoredKey = false,
                     connectionOk = null,
+                    diagResult = null,
                     connectionStatus = "تم حذف المفتاح نهائياً من الجهاز.",
                     keyMessage = "تم حذف المفتاح بنجاح.",
                 )
@@ -166,16 +169,22 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun testConnection() {
-        _uiState.update { it.copy(isTesting = true, connectionStatus = "جارٍ اختبار الاتصال…") }
+    fun testConnection(overrideKey: String? = null) {
+        _uiState.update { it.copy(isTesting = true, connectionStatus = "جارٍ إرسال طلب Mitochondria التجريبي…") }
         viewModelScope.launch {
-            when (val res = aiRepo.testConnection()) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(isTesting = false, connectionOk = true, connectionStatus = res.value)
-                }
-                is AppResult.Error -> _uiState.update {
-                    it.copy(isTesting = false, connectionOk = false, connectionStatus = res.messageAr)
-                }
+            val diag = aiRepo.diagnoseConnection(overrideKey?.takeIf { it.isNotBlank() })
+            _uiState.update {
+                it.copy(
+                    isTesting = false,
+                    connectionOk = diag.isSuccess,
+                    diagResult = diag,
+                    lastSuccessAtMillis = if (diag.isSuccess) System.currentTimeMillis() else it.lastSuccessAtMillis,
+                    connectionStatus = if (diag.isSuccess) {
+                        "${diag.status.labelAr} · ${diag.modelUsed} (${diag.latencyMs} ms)"
+                    } else {
+                        "${diag.status.labelAr}: ${diag.errorDetailAr.orEmpty()}"
+                    },
+                )
             }
         }
     }
@@ -242,7 +251,7 @@ fun SettingsScreen(
                 ) {
                     com.dryaqeen.app.presentation.components.DrYaqeenLogo()
                     com.dryaqeen.app.presentation.theme.UltimateBadgePill(
-                        BidiTextUtils.isolateLtr("v2.0.0 Pink 3D"),
+                        BidiTextUtils.isolateLtr("v3.0.0 Pink 3D"),
                     )
                 }
             }
@@ -389,6 +398,26 @@ fun SettingsScreen(
                             },
                         )
                     }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ساعات الهدوء الليلية (23:00–06:00)")
+                            Text("منع إرسال إشعارات الدراسة والأذكار أثناء النوم", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = state.settings.quietHoursEnabled,
+                            onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(quietHoursEnabled = enabled) } },
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("أصوات الإنجاز والاحتفال")
+                            Text("نغمة لطيفة اختيارية عند إكمال المحاضرة أو التذكير", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = state.settings.celebrationSoundEnabled,
+                            onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(celebrationSoundEnabled = enabled) } },
+                        )
+                    }
                     HorizontalDivider()
                     Text("مؤقت Pomodoro الافتراضي: تركيز ${state.settings.pomodoroFocusMinutes} د / استراحة ${state.settings.pomodoroBreakMinutes} د", style = MaterialTheme.typography.labelMedium)
                     Slider(
@@ -467,20 +496,36 @@ fun SettingsScreen(
             }
         }
 
-        // Gemini API Key & Security Card
+        // Gemini Connection Center (Root-Cause Repaired Diagnostics)
         item {
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("إعدادات Google Gemini API والأمان", style = MaterialTheme.typography.titleLarge)
+            com.dryaqeen.app.presentation.theme.Pink3DCard(
+                elevationDp = 9.dp,
+                accentColor = when (state.connectionOk) {
+                    true -> Color(0xFF4E8572)
+                    false -> MaterialTheme.colorScheme.error
+                    null -> MaterialTheme.colorScheme.primary
+                },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Gemini Connection Center", style = MaterialTheme.typography.titleLarge)
+                        }
+                        com.dryaqeen.app.presentation.theme.UltimateBadgePill(
+                            state.diagResult?.status?.labelAr ?: if (state.hasStoredKey) "مفتاح محفوظ" else "غير مرتبط",
+                        )
                     }
 
                     Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
                         Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                             Text(
-                                "يُشفّر المفتاح عبر Android Keystore (AES-256-GCM) ولا يُخزن نصاً صريحاً في قاعدة البيانات أو السجلات أو APK. للإنتاج العام يُوصى باستخدام Backend Proxy بدلاً من BYOK.",
+                                "أدخلي مفتاح Gemini API من Google AI Studio فقط — لا تستخدمي Firebase API Key هنا. يُشفّر المفتاح عبر Android Keystore (AES-256-GCM) ولا يُسجّل في Logcat أو APK.",
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -509,10 +554,40 @@ fun SettingsScreen(
                         }
                     }
 
+                    Text("اختيار النموذج (Model Availability)", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash").forEach { preset ->
+                            FilterChip(
+                                selected = modelInput.trim().removePrefix("models/") == preset,
+                                onClick = {
+                                    modelInput = preset
+                                    viewModel.updateSettings { it.copy(aiModel = preset) }
+                                },
+                                label = { Text(BidiTextUtils.isolateLtr(preset)) },
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = modelInput,
+                            onValueChange = { modelInput = it },
+                            label = { Text("نموذج مخصص (${BidiTextUtils.isolateLtr("gemini-2.5-flash")})") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(onClick = {
+                            val clean = modelInput.trim().removePrefix("models/")
+                            modelInput = clean
+                            viewModel.updateSettings { it.copy(aiModel = clean) }
+                        }) {
+                            Text("تحديث")
+                        }
+                    }
+
                     OutlinedTextField(
                         value = keyInput,
                         onValueChange = { keyInput = it },
-                        label = { Text(if (state.hasStoredKey) "استبدال مفتاح Gemini API Key" else "أدخلي مفتاح Gemini API Key") },
+                        label = { Text(if (state.hasStoredKey) "استبدال أو اختبار مفتاح Gemini الجديد" else "أدخلي مفتاح Gemini API Key") },
                         singleLine = true,
                         visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -523,7 +598,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             enabled = keyInput.isNotBlank(),
                             onClick = {
@@ -531,11 +606,17 @@ fun SettingsScreen(
                                 keyInput = ""
                             },
                         ) {
-                            Text(if (state.hasStoredKey) "استبدال المفتاح" else "حفظ المفتاح")
+                            Text(if (state.hasStoredKey) "حفظ واستبدال المفتاح" else "حفظ المفتاح مشفراً")
                         }
-                        OutlinedButton(enabled = !state.isTesting, onClick = { viewModel.testConnection() }) {
-                            if (state.isTesting) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Text("اختبار الاتصال")
+                        com.dryaqeen.app.presentation.theme.Pink3DButton(
+                            enabled = !state.isTesting,
+                            onClick = { viewModel.testConnection(overrideKey = keyInput) },
+                        ) {
+                            if (state.isTesting) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            } else {
+                                Text(BidiTextUtils.isolateLtr("TEST GEMINI CONNECTION"))
+                            }
                         }
                         if (state.hasStoredKey) {
                             OutlinedButton(
@@ -549,35 +630,50 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (state.connectionOk == true) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF4E8572), modifier = Modifier.size(18.dp))
+                    // Diagnostics Result Box
+                    Surface(
+                        color = when (state.connectionOk) {
+                            true -> Color(0xFFE7F5EE)
+                            false -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                            null -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (state.connectionOk == true) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF4E8572), modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    "التشخيص: ${state.connectionStatus}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = when (state.connectionOk) {
+                                        true -> Color(0xFF2E5C4D)
+                                        false -> MaterialTheme.colorScheme.onErrorContainer
+                                        null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            state.diagResult?.let { diag ->
+                                Text(
+                                    "النموذج: ${diag.modelUsed} · الزمن: ${diag.latencyMs} ms",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                diag.sampleReply?.takeIf { it.isNotBlank() }?.let { reply ->
+                                    HorizontalDivider()
+                                    Text("الرد الحي (اختبار Mitochondria):", style = MaterialTheme.typography.labelLarge)
+                                    Text(reply, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            state.lastSuccessAtMillis?.let { ts ->
+                                val timeStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(ts))
+                                Text("آخر طلب ناجح: $timeStr", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4E8572))
+                            }
                         }
-                        Text(
-                            "الحالة: ${state.connectionStatus}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = when (state.connectionOk) {
-                                true -> Color(0xFF4E8572)
-                                false -> MaterialTheme.colorScheme.error
-                                null -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
                     }
                     state.keyMessage?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
-
-                    HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = modelInput,
-                            onValueChange = { modelInput = it },
-                            label = { Text("اسم نموذج Gemini (${BidiTextUtils.isolateLtr("gemini-2.5-flash")})") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedButton(onClick = { viewModel.updateSettings { it.copy(aiModel = modelInput) } }) {
-                            Text("تحديث")
-                        }
-                    }
                 }
             }
         }

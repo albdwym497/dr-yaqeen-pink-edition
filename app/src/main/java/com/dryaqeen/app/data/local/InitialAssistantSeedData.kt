@@ -69,7 +69,7 @@ object InitialAssistantSeedData {
             category = DhikrCategory.SUNNAH.name,
             arabicText = "«اللَّهُمَّ انْفَعْنِي بِمَا عَلَّمْتَنِي، وَعَلِّمْنِي مَا يَنْفَعُنِي، وَزِدْنِي عِلْمًا»",
             sourceCitation = "سنن الترمذي (3599) وسنن ابن ماجه (251)",
-            authenticityNote = "حديث صحيح (صححه الألباني في صحيح الترمذي).",
+            authenticityNote = "ملاحظة حديثية: اختلف أهل العلم في إسناده بين التحسين/التصحيح (حسّنه/صحّحه الألباني) والتضعيف (قال الترمذي: غريب من هذا الوجه)، وليس متفقاً عليه.",
             repeatCount = 1,
         ),
         AdhkarEntity(

@@ -57,6 +57,9 @@ data class DashboardUiState(
     val totalSummaries: Int = 0,
     val totalFlashcards: Int = 0,
     val dueReviewsToday: Int = 0,
+    val upcomingEvents: List<com.dryaqeen.app.domain.model.CalendarEvent> = emptyList(),
+    val tipOffset: Int = 0,
+    val suggestedPlan: com.dryaqeen.app.domain.model.DailyPlanSuggestion? = null,
 )
 
 @HiltViewModel
@@ -169,6 +172,31 @@ class DashboardViewModel @Inject constructor(
                 _uiState.update { it.copy(overview = ov) }
             }
         }
+        viewModelScope.launch {
+            assistantRepo.observeCalendarEvents().collect { evts ->
+                _uiState.update { it.copy(upcomingEvents = evts) }
+            }
+        }
+    }
+
+    fun nextTip() {
+        _uiState.update { it.copy(tipOffset = it.tipOffset + 1) }
+    }
+
+    fun buildWhatToStudyToday() {
+        val st = _uiState.value
+        val plan = com.dryaqeen.app.domain.model.WhatShouldIStudyEngine.buildTodayPlan(
+            todayTasks = st.todayTasks,
+            incompleteLectures = st.incompleteLectures,
+            upcomingExams = st.upcomingEvents,
+            dueFlashcardsCount = st.dueReviewsToday,
+            todayEpochDay = LocalDate.now().toEpochDay(),
+        )
+        _uiState.update { it.copy(suggestedPlan = plan) }
+    }
+
+    fun dismissSuggestedPlan() {
+        _uiState.update { it.copy(suggestedPlan = null) }
     }
 
     fun nextGreeting() {

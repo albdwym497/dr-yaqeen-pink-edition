@@ -124,6 +124,8 @@ data class UserSettings(
     val displayMode: DisplayMode = DisplayMode.AUTO,
     val autoSyncEnabled: Boolean = true,
     val wifiOnlySync: Boolean = true,
+    val celebrationSoundEnabled: Boolean = true,
+    val quietHoursEnabled: Boolean = true,
 )
 
 data class AcademicYear(

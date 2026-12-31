@@ -93,6 +93,15 @@ data class PendingShapeSnap(
     val snappedStroke: Stroke,
 )
 
+enum class ReaderStudyMode(val labelAr: String) {
+    READING("قراءة"),
+    ANNOTATION("تدوين"),
+    FOCUS("تركيز"),
+    AI_LEARNING("تعلّم ذكي"),
+    REVISION("مراجعة"),
+    PRESENTATION("عرض"),
+}
+
 data class ReaderUiState(
     val isLoading: Boolean = true,
     val document: DocumentItem? = null,
@@ -104,6 +113,7 @@ data class ReaderUiState(
     val currentPageBitmap: Bitmap? = null,
     val secondSideBySideBitmap: Bitmap? = null,
     val viewMode: ReadingViewMode = ReadingViewMode.SINGLE_PAGE,
+    val studyMode: ReaderStudyMode = ReaderStudyMode.ANNOTATION,
     val nightModePreset: NightModePreset = NightModePreset.ORIGINAL,
     val nightIntensity: Float = 0.85f,
     val preserveMedicalImages: Boolean = true,
@@ -136,6 +146,13 @@ data class ReaderUiState(
     val fitWidthMode: Boolean = false,
     val displayMode: com.dryaqeen.app.domain.model.DisplayMode = com.dryaqeen.app.domain.model.DisplayMode.AUTO,
     val clipboardAnnotation: AnnotationItem? = null,
+    val resumePagePromptIndex: Int? = null,
+    val showCelebration: Boolean = false,
+    val celebrationMessage: String = "",
+    val celebrationSoundEnabled: Boolean = true,
+    val understandingLoading: Boolean = false,
+    val understandingTitle: String? = null,
+    val understandingBody: String? = null,
 )
 
 @HiltViewModel
@@ -193,6 +210,7 @@ class ReaderViewModel @Inject constructor(
                     brushColor = Color(settings.defaultBrushColor),
                     brushSize = settings.defaultBrushSize,
                     displayMode = settings.displayMode,
+                    celebrationSoundEnabled = settings.celebrationSoundEnabled,
                 )
             }
             rebuildBrush()
@@ -232,6 +250,8 @@ class ReaderViewModel @Inject constructor(
         sessionStartMs = System.currentTimeMillis()
         lastFlushedMs = sessionStartMs
         val existingProgress = assistantRepo.getProgress(documentId)
+        val savedResume = existingProgress?.lastPageIndex?.takeIf { it > 0 && it in pages.indices }
+            ?: doc.lastReadPage.takeIf { it > 0 && it in pages.indices }
         val targetPage = when {
             initialPageArg in pages.indices -> initialPageArg
             existingProgress != null && existingProgress.lastPageIndex in pages.indices -> existingProgress.lastPageIndex
@@ -245,6 +265,7 @@ class ReaderViewModel @Inject constructor(
                 pages = pages,
                 currentPageIndex = targetPage,
                 lectureStatus = existingProgress?.status ?: LectureStatus.IN_PROGRESS,
+                resumePagePromptIndex = savedResume,
                 isLoading = false,
             )
         }
@@ -290,7 +311,110 @@ class ReaderViewModel @Inject constructor(
             } else {
                 "تمت إعادة المحاضرة إلى حالة: قيد الدراسة."
             }
-            _uiState.update { it.copy(lectureStatus = newStatus, statusMessage = encouragement) }
+            _uiState.update {
+                it.copy(
+                    lectureStatus = newStatus,
+                    statusMessage = if (newStatus == LectureStatus.COMPLETED) null else encouragement,
+                    showCelebration = newStatus == LectureStatus.COMPLETED,
+                    celebrationMessage = if (newStatus == LectureStatus.COMPLETED) {
+                        "يا أميرة، أنهيتِ محاضرة «${doc.title}»!\n$encouragement"
+                    } else "",
+                )
+            }
+        }
+    }
+
+    fun dismissCelebration() {
+        _uiState.update { it.copy(showCelebration = false) }
+    }
+
+    fun dismissResumeBanner() {
+        _uiState.update { it.copy(resumePagePromptIndex = null) }
+    }
+
+    fun jumpToResumePage() {
+        val target = _uiState.value.resumePagePromptIndex ?: return
+        _uiState.update { it.copy(resumePagePromptIndex = null) }
+        goToPage(target)
+    }
+
+    fun setStudyMode(mode: ReaderStudyMode) {
+        _uiState.update { it.copy(studyMode = mode) }
+        when (mode) {
+            ReaderStudyMode.READING, ReaderStudyMode.PRESENTATION -> selectTool(StylusTool.POINTER)
+            ReaderStudyMode.ANNOTATION -> selectTool(StylusTool.PEN)
+            ReaderStudyMode.REVISION -> selectTool(StylusTool.HIGHLIGHTER)
+            else -> Unit
+        }
+    }
+
+    fun clearUnderstandingResult() {
+        _uiState.update { it.copy(understandingTitle = null, understandingBody = null, understandingLoading = false) }
+    }
+
+    fun runPageUnderstandingTool(action: String, termA: String = "", termB: String = "") {
+        val page = _uiState.value.pages.getOrNull(_uiState.value.currentPageIndex) ?: return
+        val docTitle = _uiState.value.document?.title.orEmpty()
+        val pageText = page.extractedText.trim()
+
+        val (titleAr, userPrompt) = when (action) {
+            "explain" -> "شرح الصفحة ببساطة" to "اشرح محتوى هذه الصفحة الطبية بأسلوب تدريجي واضح للطالبة مع الحفاظ على المصطلحات الإنجليزية:\n$pageText"
+            "summarize" -> "ملخص الصفحة" to "لخّص هذه الصفحة في نقاط مرتبة وسريعة للمراجعة:\n$pageText"
+            "keypoints" -> "أهم النقاط" to "استخرج أهم النقاط الأساسية التي لا يجب إغفالها من هذه الصفحة:\n$pageText"
+            "terms" -> "توضيح المصطلحات" to "استخرج المصطلحات الطبية الإنجليزية في هذه الصفحة مع ترجمتها العربية وشرح معناها باختصار:\n$pageText"
+            "clinical" -> "الربط السريري" to "اربط محتوى هذه الصفحة بحالة سريرية تعليمية مبسطة مع تنويه أنها للتعلم فقط:\n$pageText"
+            "diagram" -> "مخطط نصي مبسط" to "أنشئ مخططاً نصياً متسلسلاً بالأسهم لتوضيح الفكرة الرئيسية في هذه الصفحة:\n$pageText"
+            "quiz" -> "اختبرني في هذه الصفحة" to "أنشئ 3 أسئلة سريعة (USMLE-style أو استرجاع نشط) من هذه الصفحة مع الإجابة والشرح:\n$pageText"
+            "memorize" -> "ما الذي يجب حفظه؟" to "حدد ما يجب حفظه بدقة وما يكفي فهمه منطقياً من هذه الصفحة:\n$pageText"
+            "compare" -> "مقارنة بين مصطلحين" to "قارن بين المصطلحين التاليين ($termA) و($termB) في جدول نصي واضح للفروقات الأساسية."
+            "cloze" -> "استرجاع نشط (Cloze Deletion)" to ""
+            else -> "ملخص الصفحة" to "لخّص هذه الصفحة:\n$pageText"
+        }
+
+        // Pure offline Cloze Deletion — works immediately with zero API key
+        if (action == "cloze") {
+            val source = pageText.ifBlank { "لا يوجد نص مستخرج لهذه الصفحة. استخدمي ميزة التأشير بالقلم لإرسال صورة الصفحة إلى Gemini." }
+            val cloze = com.dryaqeen.app.domain.model.SmartStudyRecall.buildClozeDeletion(source, maxBlanks = 5)
+            val body = if (cloze.hiddenAnswers.isEmpty()) {
+                source
+            } else {
+                "أكملي الفراغات من ذاكرتك:\n\n${cloze.maskedText}\n\n—\nالكلمات المخفية:\n• ${cloze.hiddenAnswers.joinToString("\n• ")}"
+            }
+            _uiState.update { it.copy(understandingTitle = titleAr, understandingBody = body, understandingLoading = false) }
+            return
+        }
+
+        if (pageText.isBlank() && action != "compare") {
+            _uiState.update {
+                it.copy(
+                    understandingTitle = titleAr,
+                    understandingBody = "لم يُستخرج نص تلقائياً من هذه الصفحة (قد تكون صورة ممسوحة ضوئياً). استخدمي أيقونة «تأشير بالقلم» لإرسال جزء مصوّر من الصفحة لـ Gemini.",
+                    understandingLoading = false,
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(understandingLoading = true, understandingTitle = titleAr, understandingBody = null) }
+        viewModelScope.launch {
+            val sys = "You are Dr. Yaqeen's medical study tutor. Answer concisely in clear Arabic while preserving exact English medical terminology. Remind briefly that AI explanations should be verified with standard medical textbooks. Source: $docTitle p.${page.pageIndex + 1}."
+            when (val res = aiRepo.runLearningPrompt(sys, userPrompt)) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(understandingLoading = false, understandingBody = res.value)
+                }
+                is AppResult.Error -> {
+                    // Honest offline fallback ONLY for summarize/keypoints
+                    val fallback = if (action == "summarize" || action == "keypoints") {
+                        val lines = com.dryaqeen.app.domain.model.SmartStudyRecall.extractKeySentences(pageText, 5)
+                        if (lines.isNotEmpty()) {
+                            "تعذر الاتصال بـ Gemini (${res.messageAr}).\n\nملخص محلي سريع مستخرج بدون إنترنت:\n• ${lines.joinToString("\n• ")}"
+                        } else res.messageAr
+                    } else {
+                        res.messageAr
+                    }
+                    _uiState.update { it.copy(understandingLoading = false, understandingBody = fallback) }
+                }
+            }
         }
     }
 

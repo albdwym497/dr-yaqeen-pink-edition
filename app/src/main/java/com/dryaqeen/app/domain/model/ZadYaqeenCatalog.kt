@@ -21,15 +21,15 @@ data class ZadYaqeenItem(
 )
 
 /**
- * Carefully verified catalog for «زاد يقين».
- * Strictly separates Quranic verses, authenticated Prophetic narrations (with citation & grading),
+ * «طمأنينة القلب / زاد يقين» — Carefully verified catalog strictly separating Quranic verses,
+ * narrated Prophetic duas (honestly reporting grading nuances and scholarly differences!),
  * and clearly labeled general duas — never fabricating hadiths or claiming a specific Prophetic
  * exam dua exists.
  */
 object ZadYaqeenCatalog {
 
     const val EXAM_NOTICE_AR =
-        "تنبيه شرعي: لا يثبت حديث نبوي مخصوص للامتحان بعينه، وإنما يُشرع الدعاء بالتيسير والانشراح والتوكل."
+        "تنبيه شرعي: لا يثبت حديث نبوي مخصوص للامتحان بعينه، وإنما يُشرع الدعاء بالتيسير والانشراح والتوكل. الأدعية العامة أدناه ليست أحاديث نبوية."
 
     val items: List<ZadYaqeenItem> = listOf(
         // === أذكار الصباح ===
@@ -66,7 +66,7 @@ object ZadYaqeenCatalog {
             category = DhikrCategory.SUNNAH,
             arabicText = "«أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ»",
             sourceCitation = "صحيح مسلم (2723)",
-            authenticityNote = "حديث صحيح — من أذكار المساء الثابتة.",
+            authenticityNote = "حديث صحيح ثابت في أذكار المساء.",
         ),
         ZadYaqeenItem(
             id = "e_2",
@@ -91,17 +91,25 @@ object ZadYaqeenCatalog {
             id = "k_2",
             section = DhikrSection.SEEKING_KNOWLEDGE,
             category = DhikrCategory.QURAN,
-            arabicText = "﴿يَرْفَعِ اللَّهُ الَّذِينَ آمَنُوا مِنكُمْ وَالَّذِينَ أُوتُوا الْعِلْمَ دَرَجَاتٍ﴾",
-            sourceCitation = "سورة المجادلة: 11",
-            authenticityNote = "آية قرآنية كريمة — فضل العلم وأهله.",
+            arabicText = "﴿رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِن لَّدُنكَ رَحْمَةً ۚ إِنَّكَ أَنتَ الْوَهَّابُ﴾",
+            sourceCitation = "سورة آل عمران: 8",
+            authenticityNote = "آية قرآنية كريمة — دعاء الثبات والرحمة.",
         ),
         ZadYaqeenItem(
             id = "k_3",
             section = DhikrSection.SEEKING_KNOWLEDGE,
             category = DhikrCategory.SUNNAH,
+            arabicText = "«اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَأَعُوذُ بِكَ مِنْ عِلْمٍ لَا يَنْفَعُ»",
+            sourceCitation = "صحيح مسلم (2722) بلفظ الاستعاذة، وسنن ابن ماجه (3843) بلفظ السؤال",
+            authenticityNote = "الأصل ثابت في صحيح مسلم (2722)، ولفظ «أسألك علماً نافعاً وأعوذ بك من علم لا ينفع» رواه ابن ماجه وصححه الألباني.",
+        ),
+        ZadYaqeenItem(
+            id = "k_4",
+            section = DhikrSection.SEEKING_KNOWLEDGE,
+            category = DhikrCategory.SUNNAH,
             arabicText = "«اللَّهُمَّ انْفَعْنِي بِمَا عَلَّمْتَنِي، وَعَلِّمْنِي مَا يَنْفَعُنِي، وَزِدْنِي عِلْمًا»",
             sourceCitation = "سنن الترمذي (3599) وسنن ابن ماجه (251)",
-            authenticityNote = "حديث صحيح (صححه الألباني في صحيح الترمذي).",
+            authenticityNote = "ملاحظة حديثية: اختلف أهل العلم في إسناده بين التحسين والتصحيح (حسّنه/صحّحه الألباني) والتضعيف (قال الترمذي: غريب من هذا الوجه)، وليس متفقاً عليه.",
         ),
 
         // === دعاء قبل المذاكرة ===
@@ -109,17 +117,25 @@ object ZadYaqeenCatalog {
             id = "bs_1",
             section = DhikrSection.BEFORE_STUDY,
             category = DhikrCategory.QURAN,
-            arabicText = "﴿رَبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي﴾",
-            sourceCitation = "سورة طه: 25–26",
+            arabicText = "﴿رَبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي ۝ وَاحْلُلْ عُقْدَةً مِّن لِّسَانِي ۝ يَفْقَهُوا قَوْلِي﴾",
+            sourceCitation = "سورة طه: 25–28",
             authenticityNote = "آية قرآنية كريمة — انشراح الصدر وتيسير الأمر.",
         ),
         ZadYaqeenItem(
             id = "bs_2",
             section = DhikrSection.BEFORE_STUDY,
             category = DhikrCategory.DUA,
-            arabicText = "اللهم ارزقني الفهم والتوفيق والبركة في الوقت، وعلّمني ما ينفعني.",
+            arabicText = "اللهم افتح عليّ أبواب فهمك، وارزقني صفاء الذهن وحسن الحفظ.",
             sourceCitation = "دعاء عام",
-            authenticityNote = "تنبيه: دعاء عام جائز المعنى، وليس حديثاً نبوياً مرفوعاً.",
+            authenticityNote = "تنبيه: دعاء عام جائز المعنى وليس حديثاً نبوياً منسوباً للرسول ﷺ.",
+        ),
+        ZadYaqeenItem(
+            id = "bs_3",
+            section = DhikrSection.BEFORE_STUDY,
+            category = DhikrCategory.DUA,
+            arabicText = "اللهم يسّر لي ما صعب، وذكّرني ما نسيت، وبارك لي في وقتي وجهدي.",
+            sourceCitation = "دعاء عام",
+            authenticityNote = "تنبيه: دعاء عام جائز المعنى وليس حديثاً نبوياً.",
         ),
 
         // === أذكار قبل الامتحان ===
@@ -128,16 +144,16 @@ object ZadYaqeenCatalog {
             section = DhikrSection.BEFORE_EXAM,
             category = DhikrCategory.SUNNAH,
             arabicText = "«اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا»",
-            sourceCitation = "صحيح ابن حبان (974) وعمل اليوم والليلة لابن السني (351)",
+            sourceCitation = "صحيح ابن حبان (974) وابن السني (351)",
             authenticityNote = "صحيح (السلسلة الصحيحة: 2886) — $EXAM_NOTICE_AR",
         ),
         ZadYaqeenItem(
             id = "ex_2",
             section = DhikrSection.BEFORE_EXAM,
-            category = DhikrCategory.QURAN,
-            arabicText = "﴿وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ﴾",
-            sourceCitation = "سورة الطلاق: 3",
-            authenticityNote = "آية قرآنية كريمة — التوكل على الله قبل كل أمر مهم.",
+            category = DhikrCategory.DUA,
+            arabicText = "اللهم إني توكلت عليك، وفوضت أمري إليك، فوفقني ويسّر لي أمري وارزقني هدوء القلب وحسن الإجابة.",
+            sourceCitation = "دعاء عام قبل الامتحان",
+            authenticityNote = "تنبيه: دعاء عام وليس حديثاً نبوياً مخصصاً للامتحان.",
         ),
 
         // === دعاء عند القلق ===

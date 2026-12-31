@@ -103,6 +103,7 @@ sealed class Route(val path: String) {
     }
     data object ZadYaqeen : Route("zad_yaqeen")
     data object CloudSync : Route("cloud_sync")
+    data object YaqeenMedicalEngine : Route("yaqeen_medical_engine")
     data object Summaries : Route("summaries")
     data object Flashcards : Route("flashcards")
     data object Mcq : Route("mcq")
@@ -127,6 +128,7 @@ private val primaryItems = listOf(
     NavItem(Route.Planner.build(0), "planner", "الجدول", Icons.Rounded.CalendarMonth),
     NavItem(Route.ZadYaqeen.path, "zad_yaqeen", "زاد يقين", Icons.Rounded.AutoAwesome),
     NavItem(Route.Settings.path, "settings", "الإعدادات", Icons.Rounded.Settings),
+    NavItem(Route.YaqeenMedicalEngine.path, "yaqeen_medical_engine", "الاستوديو", Icons.Rounded.Style),
     NavItem(Route.CloudSync.path, "cloud_sync", "السحابة", Icons.Rounded.Cloud),
     NavItem(Route.Flashcards.path, "flashcards", "البطاقات", Icons.Rounded.Style),
     NavItem(Route.Summaries.path, "summaries", "الملخصات", Icons.Rounded.Bookmark),
@@ -314,6 +316,7 @@ fun DrYaqeenAppScaffold(
                             onOpenMcq = { navController.navigate(Route.Mcq.path) { launchSingleTop = true } },
                             onOpenDictionary = { navController.navigate(Route.Dictionary.path) { launchSingleTop = true } },
                             onOpenMedicalTools = { navController.navigate(Route.MedicalTools.path) { launchSingleTop = true } },
+                            onOpenMedicalStudio = { navController.navigate(Route.YaqeenMedicalEngine.path) { launchSingleTop = true } },
                             onOpenSettings = { navController.navigate(Route.Settings.path) { launchSingleTop = true } },
                         )
                     }
@@ -342,6 +345,13 @@ fun DrYaqeenAppScaffold(
                     }
                     composable(Route.ZadYaqeen.path) { ZadYaqeenScreen() }
                     composable(Route.CloudSync.path) { CloudSyncScreen() }
+                    composable(Route.YaqeenMedicalEngine.path) {
+                        com.dryaqeen.app.presentation.medicalstudio.YaqeenMedicalEngineScreen(
+                            onOpenReader = { docId, pageIdx -> navController.navigate(Route.Reader.build(docId, pageIdx)) },
+                            onOpenMcq = { navController.navigate(Route.Mcq.path) { launchSingleTop = true } },
+                            onOpenSettings = { navController.navigate(Route.Settings.path) { launchSingleTop = true } },
+                        )
+                    }
                     composable(Route.Summaries.path) { SummariesScreen() }
                     composable(Route.Flashcards.path) { FlashcardsScreen() }
                     composable(Route.Mcq.path) { McqScreen() }
