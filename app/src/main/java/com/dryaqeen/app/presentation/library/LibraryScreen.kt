@@ -92,9 +92,12 @@ fun LibraryScreen(
     var showAddSubject by remember { mutableStateOf(false) }
     var showAddSemester by remember { mutableStateOf(false) }
     var showImportTargetPicker by remember { mutableStateOf(false) }
-    var pendingImportUri by remember { mutableStateOf<String?>(null) }
+    var pendingImportUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var moveTargetDoc by remember { mutableStateOf<DocumentItem?>(null) }
     var editSubject by remember { mutableStateOf<Subject?>(null) }
+    var confirmDeleteDoc by remember { mutableStateOf<DocumentItem?>(null) }
+    var confirmDeleteSubject by remember { mutableStateOf<Subject?>(null) }
+    var sortMode by remember { mutableStateOf(0) } // 0=date, 1=name, 2=type
 
     // Universal "*/*" SAF picker ensures Android OEM file managers NEVER hide .doc/.ppt/.pdf/Downloads files.
     // Magic-byte sniffing inside DocumentProcessor validates format strictly after copying.
@@ -102,7 +105,15 @@ fun LibraryScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            pendingImportUri = uri.toString()
+            pendingImportUris = listOf(uri.toString())
+            showImportTargetPicker = true
+        }
+    }
+    val multiFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            pendingImportUris = uris.map { it.toString() }
             showImportTargetPicker = true
         }
     }
@@ -131,7 +142,19 @@ fun LibraryScreen(
         ) {
             // Responsive Header (FlowRow prevents button clipping on narrow phone screens)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("المكتبة الطبية الذكية", style = MaterialTheme.typography.headlineMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("المكتبة الطبية الذكية", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    com.dryaqeen.app.presentation.components.SectionHelpIconButton(
+                        title = "المكتبة الطبية الذكية",
+                        purpose = "تنظيم المحاضرات والشيتات والكتب داخل مواد مستقلة مع دعم البحث المحلي والفرز والمفضلة.",
+                        howToUse = "استخدمي «استيراد ملف» أو «عدة ملفات» لإضافة PDF/DOCX/PPTX/TXT/صور، ويمكنك فتح الملفات مباشرة من مدير الملفات عبر «فتح باستخدام د. يقين».",
+                        savedData = "تُنسخ الملفات بأمان لتخزين التطبيق الداخلي مع بياناتها في Room وتظل متاحة دون إنترنت.",
+                    )
+                }
                 Text(
                     "السنة ← الفصل ← المادة ← محاضرات وشيتات وملاحظات مستقلة لكل مادة",
                     style = MaterialTheme.typography.labelMedium,
@@ -151,7 +174,15 @@ fun LibraryScreen(
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
-                        Text("استيراد ملف من الهاتف")
+                        Text("استيراد ملف")
+                    }
+                    OutlinedButton(
+                        enabled = !state.isImporting,
+                        onClick = { multiFilePicker.launch(arrayOf("*/*")) },
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("عدة ملفات")
                     }
                     OutlinedButton(onClick = { showAddSubject = true }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -323,7 +354,7 @@ fun LibraryScreen(
                                                 leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                                                 onClick = {
                                                     menuOpen = false
-                                                    viewModel.deleteSubject(subject.id)
+                                                    confirmDeleteSubject = subject
                                                 },
                                             )
                                         }
@@ -374,14 +405,35 @@ fun LibraryScreen(
                     }
                 }
             } else {
+                val sortedDocs = remember(state.documents, sortMode) {
+                    when (sortMode) {
+                        1 -> state.documents.sortedBy { it.title.lowercase() }
+                        2 -> state.documents.sortedBy { it.documentType.extension }
+                        else -> state.documents.sortedByDescending { it.updatedAt }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("فرز:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilterChip(selected = sortMode == 0, onClick = { sortMode = 0 }, label = { Text("التاريخ") })
+                    FilterChip(selected = sortMode == 1, onClick = { sortMode = 1 }, label = { Text("الاسم") })
+                    FilterChip(selected = sortMode == 2, onClick = { sortMode = 2 }, label = { Text("النوع") })
+                }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(state.documents, key = { it.id }) { doc ->
+                    items(sortedDocs, key = { it.id }) { doc ->
                         val prog = state.progressMap[doc.id]
                         val subjectName = state.subjects.firstOrNull { it.id == doc.subjectId }?.nameAr ?: ""
+                        val sizeLabel = remember(doc.originalPath) {
+                            val bytes = runCatching { java.io.File(doc.originalPath).length() }.getOrDefault(0L)
+                            when {
+                                bytes >= 1024L * 1024L -> "${"%.1f".format(bytes / (1024f * 1024f))} MB"
+                                bytes >= 1024L -> "${bytes / 1024L} KB"
+                                else -> ""
+                            }
+                        }
                         OutlinedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -409,8 +461,9 @@ fun LibraryScreen(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     BidiMedicalText(text = doc.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                    val sizePart = if (sizeLabel.isNotBlank()) " · $sizeLabel" else ""
                                     Text(
-                                        "$subjectName · ${doc.pageCount} صفحة · ${prog?.status?.labelAr ?: LectureStatus.NOT_STARTED.labelAr}",
+                                        "$subjectName · ${doc.pageCount} ص$sizePart · ${prog?.status?.labelAr ?: LectureStatus.NOT_STARTED.labelAr}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -425,7 +478,7 @@ fun LibraryScreen(
                                 IconButton(onClick = { moveTargetDoc = doc }) {
                                     Icon(Icons.Rounded.DriveFileMove, contentDescription = "نقل لمادة أخرى")
                                 }
-                                IconButton(onClick = { viewModel.deleteDocument(doc.id) }) {
+                                IconButton(onClick = { confirmDeleteDoc = doc }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "حذف")
                                 }
                             }
@@ -438,14 +491,19 @@ fun LibraryScreen(
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 
-    // Subject picker after selecting a file from phone storage
-    if (showImportTargetPicker && pendingImportUri != null) {
+    // Subject picker after selecting one or more files from phone storage
+    if (showImportTargetPicker && pendingImportUris.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = {
                 showImportTargetPicker = false
-                pendingImportUri = null
+                pendingImportUris = emptyList()
             },
-            title = { Text("اختاري المادة لحفظ الملف") },
+            title = {
+                Text(
+                    if (pendingImportUris.size == 1) "اختاري المادة لحفظ الملف"
+                    else "اختاري المادة لحفظ ${pendingImportUris.size} ملفات",
+                )
+            },
             text = {
                 LazyColumn(modifier = Modifier.height(260.dp)) {
                     items(state.subjects, key = { it.id }) { subj ->
@@ -453,10 +511,10 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    val uri = pendingImportUri ?: return@clickable
+                                    val uris = pendingImportUris
                                     showImportTargetPicker = false
-                                    pendingImportUri = null
-                                    viewModel.importUri(uri, targetSubjectId = subj.id)
+                                    pendingImportUris = emptyList()
+                                    uris.forEach { uri -> viewModel.importUri(uri, targetSubjectId = subj.id) }
                                 }
                                 .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -472,8 +530,42 @@ fun LibraryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showImportTargetPicker = false
-                    pendingImportUri = null
+                    pendingImportUris = emptyList()
                 }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    confirmDeleteDoc?.let { doc ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDoc = null },
+            title = { Text("تأكيد حذف الملف") },
+            text = { Text("هل أنتِ متأكدة من حذف \"${doc.title}\" ورسوماته المرتبطة نهائياً من المكتبة؟") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteDocument(doc.id)
+                    confirmDeleteDoc = null
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteDoc = null }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    confirmDeleteSubject?.let { subj ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSubject = null },
+            title = { Text("تأكيد حذف المادة") },
+            text = { Text("هل أنتِ متأكدة من حذف مادة \"${subj.nameAr}\" وجميع ملفاتها وملاحظاتها المرتبطة؟") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteSubject(subj.id)
+                    confirmDeleteSubject = null
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSubject = null }) { Text("إلغاء") }
             },
         )
     }

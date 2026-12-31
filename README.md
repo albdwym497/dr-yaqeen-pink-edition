@@ -1,71 +1,38 @@
-# د. يقين — Dr. Yaqeen
+# Dr. Yaqeen — د. يقين (`README.md`)
 
-تطبيق تعليمي طبي متكامل للأجهزة اللوحية بنظام Android (`API 30–36`) مبني بلغة **Kotlin** و**Jetpack Compose** وفق معمارية **Clean Architecture + MVVM**.
+تطبيق Android تعليمي طبي متكامل بهوية وردية ثلاثية الأبعاد (`Pink 3D`) مصمم خصيصاً لطالبة الطب البشري **د. يقين**.
 
-## المزايا والوحدات الرئيسية
+## المعمارية والتقنيات
+- **اللغة والواجهة:** Kotlin · Jetpack Compose · Material 3 · RTL Arabic / LTR Medical Terms
+- **المعمارية:** Clean Architecture + MVVM · Hilt DI · Navigation Compose · StateFlow / Coroutines
+- **التخزين المحلي (Offline-First):** Room (`v4`, 35 جدولاً مع ترحيلات غير مدمرة `v1→v2→v3→v4`) · Jetpack DataStore
+- **المستندات والكتابة بالقلم:** PDFBox + PdfRenderer · AndroidX Ink 1.0.0 · ML Kit Latin OCR · `PdfDocument` export
+- **الذكاء الاصطناعي:** طبقة مزوّدين موحدة (`AIProvider`: Gemini Developer API باكتشاف نماذج ديناميكي، Backend Proxy HTTPS، وأدابترات جاهزة لـ Firebase AI Logic وVertex AI) مع تشفير المفتاح عبر Android Keystore (AES-256-GCM)
+- **المهام والتنبيهات:** WorkManager · `ReminderActionReceiver` · `ReminderBootReceiver` · ساعات هدوء ليلية (`23:00–06:00`)
 
-1. **Universal Document Engine** (`core/document/`):
-   - استيراد عبر Storage Access Framework: `PDF`، `DOCX`، `PPTX`، `TXT`، `PNG/JPG/JPEG`.
-   - تحويل محلي كامل لملفات `DOCX` و`PPTX` عبر `ZipFile` + `XmlPullParser` دون أي خدمة سحابية.
-   - قراءة PDF عبر `PdfRenderer` + استخراج النص للبحث دون إنترنت عبر `pdfbox-android`.
-   - الوضع الليلي الطبي الذكي (`SmartDarkFilter`) ووضع الورق الدافئ (`Warm Paper`) مع حماية ألوان الصور الطبية (`Histology`, `Anatomy`, `X-ray`).
-   - بحث محلي شامل دون إنترنت داخل المستندات المفهرسة والملخصات.
-
-2. **Professional Stylus Workspace** (`core/ink/` + `presentation/reader/`):
-   - مبني على **AndroidX Ink 1.0.0** المستقر (`InProgressStrokes` + `CanvasStrokeRenderer` + `pendingStrokes` خالي من الوميض) مع `input-motionprediction`.
-   - 8 أدوات: قلم حبر، قلم جاف، قلم تحديد (`BlendMode.Multiply`)، قلم رصاص، مؤشر ليزر مؤقت، ممحاة (`Stroke` + `Segment` جزئية)، تحديد حر (`Lasso`)، ومؤشر (`Pointer`).
-   - سياسة إدخال قابلة للتخصيص ورفض راحة اليد، والتراجع/الإعادة (50 خطوة)، والتعرف الهندسي على الأشكال (خط/سهم/دائرة/مستطيل/مثلث).
-   - هامش جانبي قابل للتمدد (`Expandable Side Margin`) بخلفية بيضاء/مسطّرة/منقّطة وطبقات حبر وتثبيت مستقلة.
-   - **Audio Synced Notes**: تسجيل محلي M4A/AAC مع إيقاف/استئناف وربط كل ضربة قلم بطابعها الزمني.
-
-3. **AI Point to Explain** (`core/ai/`):
-   - تحديد بالنقر/Lasso + OCR محلي مدمج (ML Kit Latin دون إنترنت) + بوابة موافقة صريحة (`AiConsentDialog`) قبل إرسال أي بيانات.
-   - نافذة عائمة قابلة للسحب وتغيير الحجم (`FloatingExplanationPanel`) تعرض: الشرح العربي الطبي، الربط السريري، رسم SVG منقّح (`SvgSanitizer` + `SvgCanvasRenderer` دون WebView)، مع 4 أزرار فعلية (إدراج بالصفحة، تثبيت بالهامش، حفظ بالملخصات، إغلاق).
-
-4. **Medical Intelligence Tools**:
-   - قاموس طبي دون إنترنت مع 25 مصطلحاً موثّقاً + تفكيك لغوي (`Prefix/Root/Suffix`) مع شارة ثقة تميّز الموثّق من الاستدلالي.
-   - بطاقات تعليمية بخوارزمية **FSRS-5** + نظام **Image Occlusion**.
-   - مولّد أسئلة سريرية بأسلوب USMLE مرتبط بنص المحاضرة.
-   - صانع وسائل الحفظ (`Mnemonics`) دون إنترنت أو عبر Gemini مع الحفاظ على جميع العناصر.
-   - مرجع مخبري سريع دون إنترنت (CBC, Electrolytes, ABG, LFT, RFT, Coagulation, Vitals) + 7 حاسبات طبية مع الصيغ والوحدات والقيود.
-
----
-
-## إعداد مفتاح Gemini API والأمان
-
-- **طريقة الحصول على المفتاح:** من Google AI Studio عبر حسابك (`API Keys`).
-- **الإدخال داخل التطبيق:** من صفحة **الإعدادات والأمان ← إعدادات Google Gemini API**.
-- **التخزين الآمن:** يُشفَّر المفتاح محلياً باستخدام **Android Keystore (`AES/GCM/NoPadding`, 256-bit)** وتُخزَّن فقط قيمة `IV + Ciphertext` في Preferences DataStore المستبعد من النسخ السحابي (`backup_rules.xml` و`data_extraction_rules.xml`).
-- **النقل الآمن:** يُرسل المفتاح في ترويسة `x-goog-api-key` فقط، ولا يظهر أبداً في عنوان URL أو Logcat أو Room أو APK.
-- **الإنتاج العام:** يُوصى باختيار وضع **Backend Proxy (HTTPS)** لإخفاء المفتاح خلف خادم وسيط يملك المصادقة وتحديد الحصص.
-
-## القيود التقنية الموثّقة
-
-1. **OCR العربي المحلي:** نماذج ML Kit v2 الرسمية لا تتضمن اللغة العربية؛ لذلك تُستخرج النصوص العربية من ملفات PDF/DOCX/PPTX الأصلية مباشرة دون إنترنت، ويُستخدم ML Kit للإنجليزية، بينما تُرسل القصاصات العربية الممسوحة ضوئياً إلى Gemini Multimodal بعد موافقتك.
-2. **تحويل DOCX/PPTX:** التحويل المحلي يحافظ على النصوص والعناوين والألوان والجداول والأشكال والصور الأساسية؛ قد تختلف بعض عناصر Microsoft Office المتقدمة (مثل SmartArt والرسوم ثلاثية الأبعاد).
-
-## أوامر البناء والاختبار والتوقيع
+## متطلبات التشغيل والبناء
+- **JDK:** OpenJDK 17 أو 21
+- **Android SDK:** `compileSdk = 36`, `minSdk = 30`, `targetSdk = 36`
+- **Gradle:** Wrapper 8.13 (مضمن داخل المشروع)
 
 ```bash
-./gradlew clean
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-./gradlew assembleRelease
+# تشغيل اختبارات الوحدة
+./gradlew testDebugUnitTest --no-daemon
+
+# بناء Debug APK
+./gradlew assembleDebug --no-daemon
+
+# بناء Release APK موقّعة (يتطلب متغيرات التوقيع البيئية بدون تضمين أسرار داخل المستودع)
+KEYSTORE_PATH=... KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... \
+  ./gradlew assembleRelease --no-daemon
 ```
 
-لتوقيع نسخة Release محلياً دون حفظ الأسرار داخل المشروع:
+## الوثائق المرفقة
+- [APP_GUIDE_YAQEEN.md](APP_GUIDE_YAQEEN.md) — دليل الدكتورة يقين الكامل داخل وخارج التطبيق.
+- [GEMINI_DIAGNOSTICS.md](GEMINI_DIAGNOSTICS.md) — تشخيص مشكلة 404 وآلية اكتشاف النماذج الديناميكية ومزوّدي AI.
+- [QA_REPORT.md](QA_REPORT.md) — نتائج الاختبارات الفعلية الصادقة (`PASS` / `BLOCKED` / `NOT TESTED`).
+- [RELEASE_NOTES.md](RELEASE_NOTES.md) — ملاحظات الإصدار النهائي `v3.1.0 (Build 6)`.
 
-1. أنشئي Keystore خاصاً بكِ:
-   ```bash
-   keytool -genkey -v -keystore dr-yaqeen-release.jks -alias dryaqeen -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. صدّري متغيرات البيئة (أو أنشئي `keystore.properties` المستبعد بـ`.gitignore`):
-   ```bash
-   export KEYSTORE_PATH=/path/to/dr-yaqeen-release.jks
-   export KEYSTORE_PASSWORD=...
-   export KEY_ALIAS=dryaqeen
-   export KEY_PASSWORD=...
-   ./gradlew assembleRelease
-   ```
-3. مسار APK الناتج:
-   `app/build/outputs/apk/release/app-release.apk` (أو `app-release-unsigned.apk` في حال عدم توفير مفتاح توقيع).
+## الملاحظات الأمنية
+- لا يتضمن المستودع أو APK أي مفاتيح API أو كلمات مرور أو Keystore.
+- المزامنة السحابية (`My Cloud`) تتطلب إضافة `app/google-services.json` ونشر `firebase/firestore.rules` و`firebase/storage.rules`.

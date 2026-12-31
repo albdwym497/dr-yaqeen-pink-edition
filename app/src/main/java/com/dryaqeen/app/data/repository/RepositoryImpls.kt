@@ -402,25 +402,87 @@ class ReaderRepositoryImpl @Inject constructor(
 
 @Singleton
 class AiRepositoryImpl @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val geminiClient: GeminiClient,
     private val apiKeyStore: SecureApiKeyStore,
     private val preferences: UserPreferencesDataStore,
     private val aiDao: AiDao,
     private val dispatchers: AppDispatchers,
 ) : AiRepository {
-    private val json = Json { encodeDefaults = true }
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+    private fun resolveProvider(settings: UserSettings): com.dryaqeen.app.core.ai.AIProvider =
+        when (com.dryaqeen.app.core.ai.parseProviderType(settings.aiProviderType, settings.aiConnectionMode)) {
+            com.dryaqeen.app.core.ai.AIProviderType.FIREBASE_AI_LOGIC ->
+                com.dryaqeen.app.core.ai.FirebaseAiLogicProvider {
+                    context.resources.getIdentifier("google_app_id", "string", context.packageName) != 0
+                }
+            com.dryaqeen.app.core.ai.AIProviderType.VERTEX_AI ->
+                com.dryaqeen.app.core.ai.VertexAiProvider()
+            else -> geminiClient
+        }
 
     override suspend fun testConnection(): AppResult<String> = withContext(dispatchers.io) {
-        val settings = preferences.settingsFlow.first()
-        val key = apiKeyStore.getKey()
-        geminiClient.testConnection(key, settings)
+        val diag = diagnoseConnection(null)
+        if (diag.isSuccess) {
+            AppResult.Success("متصل فعلياً بـ ${diag.modelUsed} عبر ${diag.apiVersionUsed} (${diag.latencyMs} ms)")
+        } else {
+            AppResult.Error(diag.errorDetailAr ?: diag.status.labelAr, code = ErrorCode.NETWORK_UNAVAILABLE)
+        }
     }
 
     override suspend fun diagnoseConnection(overrideKey: String?): com.dryaqeen.app.core.ai.GeminiDiagnosticResult =
         withContext(dispatchers.io) {
             val settings = preferences.settingsFlow.first()
+            val provider = resolveProvider(settings)
             val key = overrideKey?.takeIf { it.isNotBlank() } ?: apiKeyStore.getKey()
-            geminiClient.diagnoseConnection(key, settings)
+            val result = provider.diagnoseConnection(key, settings, autoDiscoverOn404 = true)
+            // Persist ONLY verified real-working model / discovered models list / API version — never wipe API key!
+            if (result.isSuccess || result.discoveredModels.isNotEmpty()) {
+                val updatedModelsJson = if (result.discoveredModels.isNotEmpty()) {
+                    json.encodeToString(result.discoveredModels)
+                } else {
+                    settings.discoveredModelsJson
+                }
+                preferences.save(
+                    settings.copy(
+                        aiModel = if (result.isSuccess && result.modelUsed.isNotBlank()) result.modelUsed else settings.aiModel,
+                        aiApiVersion = if (result.apiVersionUsed == "v1" || result.apiVersionUsed == "v1beta") result.apiVersionUsed else settings.aiApiVersion,
+                        discoveredModelsJson = updatedModelsJson,
+                        lastVerifiedModelAt = if (result.isSuccess) System.currentTimeMillis() else settings.lastVerifiedModelAt,
+                    ),
+                )
+            }
+            result
+        }
+
+    override suspend fun discoverAvailableModels(
+        overrideKey: String?,
+    ): AppResult<Pair<com.dryaqeen.app.core.ai.GeminiApiVersion, List<com.dryaqeen.app.core.ai.DiscoveredModel>>> =
+        withContext(dispatchers.io) {
+            val settings = preferences.settingsFlow.first()
+            val provider = resolveProvider(settings)
+            val key = overrideKey?.takeIf { it.isNotBlank() } ?: apiKeyStore.getKey()
+            val res = provider.discoverModels(key, settings, tryFallbackVersion = true)
+            if (res is AppResult.Success) {
+                val (ver, models) = res.value
+                val bestModel = if (settings.aiModel.isBlank() || models.none { it.id == settings.aiModel }) {
+                    com.dryaqeen.app.core.ai.SmartModelSelector.pickBestForTask(
+                        models,
+                        com.dryaqeen.app.core.ai.AiTaskKind.CHAT_EXPLAIN,
+                    )?.id.orEmpty()
+                } else {
+                    settings.aiModel
+                }
+                preferences.save(
+                    settings.copy(
+                        aiApiVersion = ver.pathSegment,
+                        aiModel = bestModel,
+                        discoveredModelsJson = json.encodeToString(models),
+                    ),
+                )
+            }
+            res
         }
 
     override suspend fun runLearningPrompt(
@@ -429,8 +491,14 @@ class AiRepositoryImpl @Inject constructor(
         imagePngBytes: ByteArray?,
     ): AppResult<String> = withContext(dispatchers.io) {
         val settings = preferences.settingsFlow.first()
+        val provider = resolveProvider(settings)
         val key = apiKeyStore.getKey()
-        geminiClient.runLearningPrompt(key, settings, systemPrompt, userPrompt, imagePngBytes)
+        val kind = if (imagePngBytes != null) {
+            com.dryaqeen.app.core.ai.AiTaskKind.VISION_IMAGE
+        } else {
+            com.dryaqeen.app.core.ai.AiTaskKind.CHAT_EXPLAIN
+        }
+        provider.generateText(key, settings, systemPrompt, userPrompt, kind, imagePngBytes)
     }
 
     override suspend fun explainSelection(

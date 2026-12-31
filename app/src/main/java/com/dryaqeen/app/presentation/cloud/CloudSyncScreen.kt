@@ -247,7 +247,15 @@ fun CloudSyncScreen(
                             DrYaqeenLogo(compact = true)
                             UltimateBadgePill(state.syncState.labelAr)
                         }
-                        Text("My Cloud — عالم يقين السحابي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("My Cloud — عالم يقين السحابي", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            com.dryaqeen.app.presentation.components.SectionHelpIconButton(
+                                title = "الحساب والمزامنة السحابية",
+                                purpose = "متابعة حالة المزامنة، المساحة المستخدمة، سجل المزامنة، وتصدير النسخة الاحتياطية المحلية JSON.",
+                                howToUse = "يعمل التطبيق Offline-First. لتفعيل مزامنة Firebase عبر الأجهزة، يلزم ملف google-services.json وبصمات SHA الموضحة أدناه.",
+                                savedData = "جميع البيانات محفوظة محلياً الآن. لا تظهر حالة «مُزامَن» إلا بعد تأكيد الخادم الحقيقي.",
+                            )
+                        }
                         Text(
                             "مزامنة آمنة ومعزولة لكل حساب Google (موادك، ملاحظاتك، جداولك، بطاقاتك، ملفاتك) مع حل ذكي للتعارضات دون حذف أي تعديل.",
                             style = MaterialTheme.typography.bodyMedium,

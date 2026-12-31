@@ -104,6 +104,7 @@ sealed class Route(val path: String) {
     data object ZadYaqeen : Route("zad_yaqeen")
     data object CloudSync : Route("cloud_sync")
     data object YaqeenMedicalEngine : Route("yaqeen_medical_engine")
+    data object YaqeenGuide : Route("yaqeen_guide")
     data object Summaries : Route("summaries")
     data object Flashcards : Route("flashcards")
     data object Mcq : Route("mcq")
@@ -317,6 +318,7 @@ fun DrYaqeenAppScaffold(
                             onOpenDictionary = { navController.navigate(Route.Dictionary.path) { launchSingleTop = true } },
                             onOpenMedicalTools = { navController.navigate(Route.MedicalTools.path) { launchSingleTop = true } },
                             onOpenMedicalStudio = { navController.navigate(Route.YaqeenMedicalEngine.path) { launchSingleTop = true } },
+                            onOpenGuide = { navController.navigate(Route.YaqeenGuide.path) { launchSingleTop = true } },
                             onOpenSettings = { navController.navigate(Route.Settings.path) { launchSingleTop = true } },
                         )
                     }
@@ -352,6 +354,12 @@ fun DrYaqeenAppScaffold(
                             onOpenSettings = { navController.navigate(Route.Settings.path) { launchSingleTop = true } },
                         )
                     }
+                    composable(Route.YaqeenGuide.path) {
+                        com.dryaqeen.app.presentation.guide.YaqeenGuideScreen(
+                            onOpenLibrary = { navController.navigate(Route.Library.path) { launchSingleTop = true } },
+                            onOpenSettings = { navController.navigate(Route.Settings.path) { launchSingleTop = true } },
+                        )
+                    }
                     composable(Route.Summaries.path) { SummariesScreen() }
                     composable(Route.Flashcards.path) { FlashcardsScreen() }
                     composable(Route.Mcq.path) { McqScreen() }
@@ -360,6 +368,7 @@ fun DrYaqeenAppScaffold(
                     composable(Route.Settings.path) {
                         SettingsScreen(
                             onOpenCloudSync = { navController.navigate(Route.CloudSync.path) { launchSingleTop = true } },
+                            onOpenGuide = { navController.navigate(Route.YaqeenGuide.path) { launchSingleTop = true } },
                         )
                     }
                     composable(

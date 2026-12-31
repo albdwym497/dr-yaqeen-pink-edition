@@ -26,6 +26,8 @@ class GeminiDiagnosticsTest {
         private val reply: () -> Response<GeminiResponse>,
     ) : GeminiApiService {
         var lastRequest: GeminiRequest? = null
+        override suspend fun listModels(fullUrl: String, apiKey: String) =
+            Response.success(com.dryaqeen.app.core.network.GeminiModelsListResponse())
         override suspend fun generateContent(fullUrl: String, apiKey: String, body: GeminiRequest): Response<GeminiResponse> {
             lastRequest = body
             return reply()
@@ -36,7 +38,7 @@ class GeminiDiagnosticsTest {
     fun normalizeModelName_stripsModelsPrefixAndTrims() {
         val client = GeminiClient(CapturingGeminiApi { error("unused") })
         assertEquals("gemini-2.5-flash", client.normalizeModelName("  models/gemini-2.5-flash "))
-        assertEquals("gemini-2.5-flash", client.normalizeModelName(""))
+        assertEquals("", client.normalizeModelName(""))
         assertEquals("gemini-2.0-flash", client.normalizeModelName("gemini-2.0-flash"))
     }
 

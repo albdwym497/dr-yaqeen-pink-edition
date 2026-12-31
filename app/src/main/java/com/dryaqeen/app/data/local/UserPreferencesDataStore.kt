@@ -42,6 +42,13 @@ class UserPreferencesDataStore @Inject constructor(
         val SHAPE_SNAP = booleanPreferencesKey("shape_snap")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_MODE = stringPreferencesKey("ai_mode")
+        val AI_PROVIDER_TYPE = stringPreferencesKey("ai_provider_type")
+        val AI_API_VERSION = stringPreferencesKey("ai_api_version")
+        val DISCOVERED_MODELS_JSON = stringPreferencesKey("discovered_models_json")
+        val LAST_VERIFIED_MODEL_AT = longPreferencesKey("last_verified_model_at")
+        val VERTEX_PROJECT_ID = stringPreferencesKey("vertex_project_id")
+        val VERTEX_LOCATION = stringPreferencesKey("vertex_location")
+        val AUTO_SELECT_MODEL = booleanPreferencesKey("auto_select_model")
         val PROXY_URL = stringPreferencesKey("proxy_url")
         val PREFERRED_LANG = stringPreferencesKey("preferred_lang")
         val DEFAULT_BRUSH_COLOR = longPreferencesKey("default_brush_color")
@@ -68,9 +75,16 @@ class UserPreferencesDataStore @Inject constructor(
             inputPolicy = runCatching { InputPolicy.valueOf(p[Keys.INPUT_POLICY] ?: "STYLUS_DRAW_FINGER_PAN") }
                 .getOrDefault(InputPolicy.STYLUS_DRAW_FINGER_PAN),
             shapeSnapEnabled = p[Keys.SHAPE_SNAP] ?: true,
-            aiModel = p[Keys.AI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-2.5-flash",
+            aiModel = p[Keys.AI_MODEL].orEmpty().trim(),
             aiConnectionMode = runCatching { AiConnectionMode.valueOf(p[Keys.AI_MODE] ?: "BYOK_DIRECT") }
                 .getOrDefault(AiConnectionMode.BYOK_DIRECT),
+            aiProviderType = p[Keys.AI_PROVIDER_TYPE]?.takeIf { it.isNotBlank() } ?: "GEMINI_DEVELOPER_API",
+            aiApiVersion = p[Keys.AI_API_VERSION]?.takeIf { it == "v1" || it == "v1beta" } ?: "v1beta",
+            discoveredModelsJson = p[Keys.DISCOVERED_MODELS_JSON] ?: "[]",
+            lastVerifiedModelAt = p[Keys.LAST_VERIFIED_MODEL_AT] ?: 0L,
+            vertexProjectId = p[Keys.VERTEX_PROJECT_ID] ?: "",
+            vertexLocation = p[Keys.VERTEX_LOCATION]?.takeIf { it.isNotBlank() } ?: "us-central1",
+            autoSelectModelEnabled = p[Keys.AUTO_SELECT_MODEL] ?: true,
             proxyBaseUrl = p[Keys.PROXY_URL] ?: "",
             preferredLanguage = p[Keys.PREFERRED_LANG] ?: "ar",
             defaultBrushColor = p[Keys.DEFAULT_BRUSH_COLOR] ?: 0xFF49313DL,
@@ -98,8 +112,15 @@ class UserPreferencesDataStore @Inject constructor(
             p[Keys.NIGHT_PRESET] = settings.nightModePreset.name
             p[Keys.INPUT_POLICY] = settings.inputPolicy.name
             p[Keys.SHAPE_SNAP] = settings.shapeSnapEnabled
-            p[Keys.AI_MODEL] = settings.aiModel.trim().ifBlank { "gemini-2.5-flash" }
+            p[Keys.AI_MODEL] = settings.aiModel.trim()
             p[Keys.AI_MODE] = settings.aiConnectionMode.name
+            p[Keys.AI_PROVIDER_TYPE] = settings.aiProviderType
+            p[Keys.AI_API_VERSION] = if (settings.aiApiVersion == "v1") "v1" else "v1beta"
+            p[Keys.DISCOVERED_MODELS_JSON] = settings.discoveredModelsJson
+            p[Keys.LAST_VERIFIED_MODEL_AT] = settings.lastVerifiedModelAt
+            p[Keys.VERTEX_PROJECT_ID] = settings.vertexProjectId.trim()
+            p[Keys.VERTEX_LOCATION] = settings.vertexLocation.trim().ifBlank { "us-central1" }
+            p[Keys.AUTO_SELECT_MODEL] = settings.autoSelectModelEnabled
             p[Keys.PROXY_URL] = settings.proxyBaseUrl.trim()
             p[Keys.PREFERRED_LANG] = settings.preferredLanguage
             p[Keys.DEFAULT_BRUSH_COLOR] = settings.defaultBrushColor

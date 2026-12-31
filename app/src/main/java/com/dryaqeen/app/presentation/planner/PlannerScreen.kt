@@ -111,7 +111,15 @@ fun PlannerScreen(
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
-                Text("الجدول الدراسي الذكي", style = MaterialTheme.typography.headlineMedium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("الجدول الدراسي الذكي", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    com.dryaqeen.app.presentation.components.SectionHelpIconButton(
+                        title = "الجدول الدراسي والخطة",
+                        purpose = "تنظيم المحاضرات والمراجعات والامتحانات وأداة «قسّمي منهجك» ومؤقت Pomodoro.",
+                        howToUse = "أضيفي مهامك اليومية أو حصص الأسبوع، أو استخدمي تبويب الخطة لتوزيع المواد على الأيام مع أوقات راحة مرنة.",
+                        savedData = "جميع المهام والجداول والأحداث تُحفظ تلقائياً في Room وتعمل دون إنترنت.",
+                    )
+                }
                 Text(
                     "نظّمي وقتك ومحاضراتك ومراجعاتك بهدوء وتوازن يا دكتورة يقين",
                     style = MaterialTheme.typography.labelMedium,

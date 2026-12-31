@@ -111,6 +111,7 @@ fun DashboardScreen(
     onOpenDictionary: () -> Unit,
     onOpenMedicalTools: () -> Unit,
     onOpenMedicalStudio: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenSettings: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -123,6 +124,10 @@ fun DashboardScreen(
     val todayTip = com.dryaqeen.app.domain.model.MedicalTipsCatalog.tipOfTheDay(
         java.time.LocalDate.now().toEpochDay() + state.tipOffset,
     )
+    val todayDateArabic = remember {
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("EEEE، d MMMM yyyy", java.util.Locale("ar"))
+        java.time.LocalDate.now().format(fmt)
+    }
 
     val adhkarPool = if (state.showFavoriteAdhkarOnly) state.adhkar.filter { it.isFavorite } else state.adhkar
     val activeDhikr = adhkarPool.getOrNull(state.activeDhikrIndex.coerceIn(0, (adhkarPool.size - 1).coerceAtLeast(0)))
@@ -133,7 +138,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Hero 3D Welcome Command Card with real live 3D Clock + Beating Heart
+            // 1. Hero 3D Welcome Command Card with real live 3D Clock + Beating Heart + Date + Help
             item {
                 Pink3DCard(
                     glassmorphic = true,
@@ -150,9 +155,15 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             DrYaqeenLogo()
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                com.dryaqeen.app.presentation.theme.Interactive3DStudyClock(size = 56.dp)
-                                com.dryaqeen.app.presentation.theme.Interactive3DBeatingHeart(size = 56.dp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                com.dryaqeen.app.presentation.theme.Interactive3DStudyClock(size = 52.dp)
+                                com.dryaqeen.app.presentation.theme.Interactive3DBeatingHeart(size = 52.dp)
+                                com.dryaqeen.app.presentation.components.SectionHelpIconButton(
+                                    title = "الصفحة الرئيسية",
+                                    purpose = "لوحة التحكم اليومية لمتابعة محاضراتك، التاريخ والساعة، نسبة الإنجاز، وآخر نشاط دراسي.",
+                                    howToUse = "اضغطي «استيراد محاضرة» لإضافة ملف، أو «شن بندرس اليوم يا أميرة؟» لاقتراح خطة من بياناتك الفعلية، أو «دليلكِ إلى Dr. Yaqeen» لقراءة شرح كل الأقسام.",
+                                    savedData = "المهام، تقدم المحاضرات، والأذكار المفضلة محفوظة محلياً داخل قاعدة بيانات Room.",
+                                )
                                 if (state.welcomeMessagesEnabled) {
                                     IconButton(onClick = { viewModel.nextGreeting() }) {
                                         Icon(Icons.Rounded.Refresh, contentDescription = "رسالة أخرى", tint = DeepRose)
@@ -160,6 +171,12 @@ fun DashboardScreen(
                                 }
                             }
                         }
+                        Text(
+                            text = todayDateArabic,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DustyRose,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         if (state.welcomeMessagesEnabled) {
                             Text(
                                 text = state.greetingText,
@@ -185,6 +202,14 @@ fun DashboardScreen(
                             ) {
                                 Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("شن بندرس اليوم يا أميرة؟")
+                            }
+                            Pink3DButton(
+                                onClick = onOpenGuide,
+                                containerColor = RoseGold,
+                                lipColor = Color(0xFF9F6A78),
+                            ) {
+                                Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("دليلكِ إلى Dr. Yaqeen")
                             }
                             Pink3DButton(
                                 onClick = onOpenMedicalStudio,

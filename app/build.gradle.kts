@@ -38,8 +38,8 @@ android {
         applicationId = "com.dryaqeen.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 5
-        versionName = "3.0.0 Pink 3D Extreme Study Companion"
+        versionCode = 6
+        versionName = "3.1.0 Final Professional Delivery"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

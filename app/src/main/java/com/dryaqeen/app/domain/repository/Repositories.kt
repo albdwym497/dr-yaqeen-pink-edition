@@ -81,6 +81,7 @@ interface ReaderRepository {
 interface AiRepository {
     suspend fun testConnection(): AppResult<String>
     suspend fun diagnoseConnection(overrideKey: String? = null): com.dryaqeen.app.core.ai.GeminiDiagnosticResult
+    suspend fun discoverAvailableModels(overrideKey: String? = null): AppResult<Pair<com.dryaqeen.app.core.ai.GeminiApiVersion, List<com.dryaqeen.app.core.ai.DiscoveredModel>>>
     suspend fun runLearningPrompt(
         systemPrompt: String,
         userPrompt: String,

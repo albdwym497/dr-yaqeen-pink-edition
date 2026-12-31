@@ -95,3 +95,22 @@ data class GeminiMcqItemPayload(
 data class GeminiMcqListPayload(
     val questions: List<GeminiMcqItemPayload> = emptyList(),
 )
+
+@Serializable
+data class GeminiModelsListResponse(
+    val models: List<GeminiModelInfo> = emptyList(),
+    val nextPageToken: String? = null,
+)
+
+@Serializable
+data class GeminiModelInfo(
+    val name: String = "",
+    val baseModelId: String? = null,
+    val version: String? = null,
+    val displayName: String? = null,
+    val description: String? = null,
+    val inputTokenLimit: Int? = null,
+    val outputTokenLimit: Int? = null,
+    val supportedGenerationMethods: List<String> = emptyList(),
+)
+

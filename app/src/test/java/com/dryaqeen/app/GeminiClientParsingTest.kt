@@ -25,6 +25,8 @@ class GeminiClientParsingTest {
     ) : GeminiApiService {
         var lastHeaderKey: String? = null
         var lastUrl: String? = null
+        override suspend fun listModels(fullUrl: String, apiKey: String) =
+            Response.success(com.dryaqeen.app.core.network.GeminiModelsListResponse())
         override suspend fun generateContent(
             fullUrl: String,
             apiKey: String,
@@ -80,7 +82,7 @@ class GeminiClientParsingTest {
         val client = GeminiClient(fake)
         val res = client.explainSelection(
             apiKey = "TEST_KEY_123",
-            settings = UserSettings(),
+            settings = UserSettings(aiModel = "gemini-3.5-flash-lite"),
             selectedText = "Pericarditis",
             imagePngBytes = null,
             documentTitle = "Cardiology",
